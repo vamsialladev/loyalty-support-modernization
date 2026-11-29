@@ -1,5 +1,23 @@
 # Session handoff
 
+## Stage 9: complete and published (2026-11-29)
+- **Live case study:** https://vamsialla.com/projects/loyalty-safe-ai-caching.html ("Safe AI caching, decided by
+  measurement"), published with the owner's OK on 2026-11-29 (vamsialladev.github.io PR #20, merge `3a6b639`; PR #21,
+  merge `ef1735b`). It's indexed and in the site's sitemap, with a 1200×630 link preview.
+- **Stage 9 card** on vamsialla.com (Projects, Home, Now): status Live, linking the case study, the live demo through
+  the wake page `https://vamsialla.com/loyalty-demo.html` ("Live demo (wakes in ~15 s)"; the wake page stays
+  `noindex`) and this repository.
+- **The case study's Drills note** uses only Milestone 13b's merged numbers: all seven drills passed, RTO 5.5 s and
+  9.2 s with 1.2 s and 1.4 s lost, on a GitHub runner with a small synthetic database (targets RTO 1 hour, RPO 24
+  hours), and the post-restore fix (ADR-0096). Its "What's next" lists BL-M13b-03 (malicious policy text, so SEC-21
+  can be verified) and BL-M13b-02 (a longer retry window for outages over 16 s).
+- **Checked live (2026-11-29, after PR #21):** the page, card, wake page and preview image return 200; the card
+  shows its three links, with no console errors on either page. Lighthouse 12, mobile, median of 5, on the live site
+  after PR #20 (GitHub Actions run 46320103676): case study 100 / 100 / 100 / 100, Projects 100 / 100 / 100 / 100,
+  CLS 0.
+- **Spend for the site work:** $0.
+- **Next:** the backlog items above, only when the owner approves them.
+
 ## Milestone 13: safe AI caching (2026-11-26 to 2026-11-28). Done, and TD-57 fixed
 - **Scope (owner, 2026-11-26):** find from Stage 9's metrics where caching helps arm C; build only there, safely;
   prove it in business terms with zero wrong reuses. Four phases: measure, build, prove, business outcome.
@@ -34,7 +52,7 @@
   cost per case, with the same quality"), the three flags and runs 1–2 as the clean comparison (−30.4%);
   `docs/m13-decision-memo.md` (on, with four conditions; ADR-0094); the README section; the executive brief; the
   milestone-end docs. `evaluations/m13_results.py` now also writes both comparisons and the projections.
-  **Not done:** the website case study (publishing needs the owner's OK).
+  **The website case study is published** (2026-11-29, see "Stage 9: complete and published" above).
 - **PR #99's CI fix:** Milestone 10's reports counted every run folder, so Phase 3's runs moved a published H6 line;
   they now count Milestone 10's runs only (rows 39 and 40; the auto-merge setting is logged in row 39).
 - **Merged:** #99 (Phase 3 results) and #110 (Phase 4 docs), each with all 8 checks green. **#111** (TD-57, below)
@@ -43,11 +61,11 @@
   write, and reads before it hold none. The cause was two read-then-write transactions overlapping: the worker's
   heartbeat and a running job. The reproducer passes; three race tests fail on the old engine and pass now; 556
   SQLite-heavy tests pass locally (rows 42 to 45). It's the likely cause of the Phase 1 `test_runner [B]` failure too.
-- **Waiting on the owner:** review and approve publishing the case study draft (vamsialladev.github.io PR #20, a
-  GitHub draft with auto-merge off, `noindex` and unlinked). Done by the owner on 2026-11-28: `.env` back to mock
+- **Case study:** the owner approved it and it was published on 2026-11-29 (vamsialladev.github.io PR #20). Done by
+  the owner on 2026-11-28: `.env` back to mock
   (the worktree's copy deleted; the main checkout confirmed `AI_PROVIDER=mock`), and the Milestone 13 exercise
   answered (`docs/owner-exercises.md`, row 13).
-- **Next:** Milestone 13b (the operational drills), which another session is running in GitHub Actions.
+- **Milestone 13b (the operational drills)** is merged too (#107, #113, #116); see its section below.
 - **The prototype** `C:\Users\Vamsi\Downloads\Loyalty-Cache-Lab` was read, never run. Reference only.
 
 ## Milestone 13, in K.1 form
