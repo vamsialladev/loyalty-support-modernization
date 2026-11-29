@@ -37,6 +37,6 @@ The script refuses files whose SHA-256 differs from the pinned ones, and writes
 `benchmarks/reports/m13/multiwoz-questions.json`.
 
 ### What it was used for
-Milestone 13: how often real hotel messages ask a general question an answer cache could serve
+Milestone 13: how often hotel messages in public, crowd-written role-play dialogues ask a general question an answer cache could serve
 (`docs/m13-baseline.md` §2b). Label on every result: **"Real public conversation data (MultiWOZ 2.2; licence MIT
 per the repository, Apache-2.0 per the Hugging Face card). No model used."**
