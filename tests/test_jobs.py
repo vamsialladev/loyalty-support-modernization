@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app import correlation
 from app.domain.roles import Identity, Role
 from app.persistence.database import make_engine, make_sessions
-from app.persistence.models import Job, SystemEvent
+from app.persistence.models import Case, CaseEvent, Job, SystemEvent
 from app.services import jobs
 from app.services.jobs import ClaimedJob, Defer, GiveUp, Retry
 from app.worker import Worker, main
@@ -162,6 +162,125 @@ def test_a_lost_lease_is_recovered_and_flagged(factory: sessionmaker[Session], c
         assert second is not None and second.id == job_id
         assert second.recovered and second.attempt == 2 and second.token != first.token
     assert "job_recovered" in actions(factory)
+
+
+def a_case(factory: sessionmaker[Session], status: str = "approved") -> int:
+    with factory() as s:
+        case = Case(
+            reference="T-000001",
+            arm="B",
+            customer_id="hg-demo",
+            queue="general",
+            status=status,
+            created_by="agent.ana",
+            received_at_utc=START,
+            created_at_utc=START,
+            updated_at_utc=START,
+        )
+        s.add(case)
+        s.commit()
+        return case.id
+
+
+def test_a_recovered_job_shows_on_its_cases_timeline(factory: sessionmaker[Session], clock: TestClock) -> None:
+    """BL-M13b-01 (drill D3): the case itself says a worker died holding its job, which worker, and when the lease ran
+    out. Before ADR-0097 only the system log did, and the case's timeline had a gap."""
+    case_id = a_case(factory)
+    job_id = add(factory, clock, case_id=case_id)
+    with factory() as s:
+        first = jobs.claim(s, "worker-that-dies", 30, clock)
+        assert first is not None
+        lease_ran_out = jobs.later(START, 30)
+        with factory() as other:
+            first_claim_events = other.scalars(select(CaseEvent).where(CaseEvent.case_id == case_id)).all()
+            assert not first_claim_events  # a first claim writes nothing on the case
+        clock.advance(31)
+        assert jobs.claim(s, "worker-2", 30, clock) is not None
+    with factory() as s:
+        [event] = s.scalars(select(CaseEvent).where(CaseEvent.case_id == case_id)).all()
+    assert (event.action, event.actor, event.actor_kind) == ("job_recovered", "system-worker", "system")
+    assert {k: event.detail[k] for k in ("job", "kind", "attempt", "previous_worker", "lease_expired_utc")} == {
+        "job": job_id,
+        "kind": "work",
+        "attempt": 2,
+        "previous_worker": "worker-that-dies",
+        "lease_expired_utc": lease_ran_out,
+    }
+    assert event.detail["new_worker"] == "worker-2"
+
+
+def test_a_recovered_job_with_no_case_writes_only_the_system_event(
+    factory: sessionmaker[Session], clock: TestClock
+) -> None:
+    add(factory, clock)
+    with factory() as s:
+        assert jobs.claim(s, "a", 30, clock) is not None
+        clock.advance(31)
+        assert jobs.claim(s, "b", 30, clock) is not None
+        assert s.scalar(text("select count(*) from case_events")) == 0
+    assert actions(factory).count("job_recovered") == 1
+
+
+# ---------- a longer outage (BL-M13b-02, drill D2b; ADR-0097) ----------
+
+
+def through_an_outage(factory: sessionmaker[Session], clock: TestClock, max_attempts: int, seconds: float) -> Job:
+    """A job whose handler fails as retryable until the outage ends, run on the test clock until it settles."""
+    job_id = add(factory, clock, kind="investigate_case", max_attempts=max_attempts)
+    ends = jobs.later(START, seconds)
+
+    def unreachable_until_the_end(_s: Session, _j: ClaimedJob) -> None:
+        if clock.now < ends:
+            raise Retry("ConnectError")
+
+    worker = Worker(factory, {"investigate_case": unreachable_until_the_end}, clock=clock)
+    for _ in range(50):
+        worker.run_once()
+        settled = row(factory, job_id)
+        if settled.status != jobs.QUEUED:
+            return settled
+        clock.now = max(clock.now, settled.run_after_utc)
+    raise AssertionError("the job never settled")
+
+
+def test_the_old_limit_gave_up_on_a_90_second_outage(factory: sessionmaker[Session], clock: TestClock) -> None:
+    """What drill D2 inferred (verification log M13b row 6): 5 attempts span about 30 s, so a longer outage killed
+    the job. Kept as the reason the investigation limit is longer; executions still use this default."""
+    dead = through_an_outage(factory, clock, jobs.DEFAULT_MAX_ATTEMPTS, 90)
+    assert (dead.status, dead.attempts) == (jobs.DEAD, 5)
+
+
+@pytest.mark.parametrize("seconds", [90, 300, 480])
+def test_an_investigation_outlasts_an_outage_of_up_to_8_minutes(
+    factory: sessionmaker[Session], clock: TestClock, seconds: float
+) -> None:
+    from app.services.conventional import INVESTIGATE_MAX_ATTEMPTS
+
+    done = through_an_outage(factory, clock, INVESTIGATE_MAX_ATTEMPTS, seconds)
+    assert done.status == jobs.SUCCEEDED and done.attempts > jobs.DEFAULT_MAX_ATTEMPTS
+
+
+def test_an_investigations_retries_are_still_bounded(factory: sessionmaker[Session], clock: TestClock) -> None:
+    from app.services.conventional import INVESTIGATE_MAX_ATTEMPTS
+
+    dead = through_an_outage(factory, clock, INVESTIGATE_MAX_ATTEMPTS, 20 * 60)
+    assert (dead.status, dead.attempts) == (jobs.DEAD, INVESTIGATE_MAX_ATTEMPTS)  # then a person requeues it
+
+
+def test_every_investigation_is_queued_with_the_longer_limit(factory: sessionmaker[Session]) -> None:
+    import inspect
+
+    from app.services import conventional
+
+    case_id = a_case(factory, status="Investigating")
+    with factory() as s:
+        case = s.get(Case, case_id)
+        assert case is not None
+        job = conventional.enqueue_investigation(s, case, Identity(2, "agent.ana", "Ana", Role.AGENT))
+        assert (job.kind, job.max_attempts) == (conventional.INVESTIGATE_JOB, conventional.INVESTIGATE_MAX_ATTEMPTS)
+    source = inspect.getsource(conventional)
+    assert source.count("jobs.enqueue(s, INVESTIGATE_JOB") == 1, "queue investigations only through the helper"
+    assert jobs.DEFAULT_MAX_ATTEMPTS == 5  # executions keep the tighter budget
 
 
 def test_a_worker_that_lost_its_lease_can_record_nothing(factory: sessionmaker[Session], clock: TestClock) -> None:
