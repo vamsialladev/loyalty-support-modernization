@@ -139,7 +139,7 @@ is the only copy (`docs/backup-restore.md`).
   - append-only audit holds after the grants are re-applied.
 - **Result (GitHub Actions run 46153749325, 2026-11-28): passed, 13 of 13.**
   - **Measured:** backup **0.14 s, 99,305 bytes**; restore and grants **0.22 s**; **RTO 5.5 s** from the loss to
-    ready; **1.2 s** of changes lost after the backup. These are a GitHub runner's numbers on a small database,
+    ready (9.2 s on the re-run on the merged code, run 46276318104); **1.2 s** of changes lost after the backup. These are a GitHub runner's numbers on a small database,
     not a production estimate.
   - Each adjustment was still posted exactly once. DV-003 was `approved` again in the restored database, and
     re-executing it ended `refused_duplicate`, because the customer's system already had it. DV-001's repeat got 409.
