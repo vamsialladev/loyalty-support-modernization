@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -32,6 +33,7 @@ import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = "http://127.0.0.1:8010"
+MOCK = "http://127.0.0.1:8020"  # the customer system's port on the runner (docker-compose.yml)
 DATASET = ROOT / "benchmarks" / "datasets" / "v1"
 
 
@@ -366,6 +368,15 @@ def drill_d3(env: dict[str, str], stack: Stack, report: Report, out: Path) -> No
         actions.count("adjustment_executed") == 1,
         actions=actions[-8:],
     )
+    # BL-M13b-01 (ADR-0097): the case's own timeline says a worker died holding its job, and which one.
+    recoveries = [e for e in audit if e.get("action") == "job_recovered"]
+    killed_worker = claimed.split(":", 1)[1] if ":" in claimed else ""
+    report.check(
+        "the timeline shows the recovery and the worker that died",
+        len(recoveries) == 1 and recoveries[0].get("detail", {}).get("previous_worker") == killed_worker,
+        recoveries=[e.get("detail", {}) for e in recoveries],
+        killed_worker=killed_worker,
+    )
 
 
 def with_faults(stack: Stack, out: Path, rules: list[dict[str, Any]]) -> None:
@@ -443,6 +454,28 @@ def drill_d2(env: dict[str, str], stack: Stack, report: Report, out: Path) -> No
     """D2, customer API outage: the customer's system goes down (the container stops) while investigations are asked
     for. Nothing may show evidence it didn't read, the app must stay up and say the system is unreachable, and the
     queued investigations must finish on their own (retry with backoff) once it's back."""
+    customer_outage(env, stack, report, hold_seconds=15)
+
+
+OLD_INVESTIGATION_ATTEMPTS = 5  # before ADR-0097: about 30-37 s of retries, then dead (BL-M13b-02)
+
+
+def drill_d2b(env: dict[str, str], stack: Stack, report: Report, out: Path) -> None:
+    """D2b, a longer customer API outage (BL-M13b-02, ADR-0097): D2 held for 90 s, past the old retry window. Under
+    the old limit the investigations went dead after 5 attempts and needed a person to requeue them; now they must
+    still finish on their own, having used more attempts than the old limit allowed."""
+    attempts = customer_outage(env, stack, report, hold_seconds=90)
+    report.check(
+        "the investigations outlasted the old limit",
+        bool(attempts) and all(a > OLD_INVESTIGATION_ATTEMPTS for a in attempts),
+        attempts=attempts,
+        old_limit=OLD_INVESTIGATION_ATTEMPTS,
+    )
+
+
+def customer_outage(env: dict[str, str], stack: Stack, report: Report, hold_seconds: float) -> list[int]:
+    """Stop the customer's system, ask for three investigations, hold the outage, start it again, and check every
+    investigation finishes on its own. Returns each investigation's attempts at the end."""
     password = env["DEMO_USER_PASSWORD"]
     agent = sign_in("agent.ana", password)
     run(stack.compose("stop", "mock-api"))
@@ -475,7 +508,7 @@ def drill_d2(env: dict[str, str], stack: Stack, report: Report, out: Path) -> No
         cases.append((row["case_id"], case_id, asked.status_code))
     report.check("the app takes the requests while the system is down", all(c[2] == 202 for c in cases),
                  http=[c[2] for c in cases])  # fmt: skip
-    time.sleep(15)
+    time.sleep(hold_seconds)
     during = [read_json(agent, f"/cases/{case_id}") for _, case_id, _ in cases]
     report.check(
         "no case shows evidence or a proposal it couldn't read",
@@ -510,6 +543,90 @@ def drill_d2(env: dict[str, str], stack: Stack, report: Report, out: Path) -> No
         attempts=[job_attempts(stack, case_id) for _, case_id, _ in cases],
         seconds_from_outage_start=recovered_after,
     )
+    return [job_attempts(stack, case_id) for _, case_id, _ in cases]
+
+
+def mock_status(token: str) -> int:
+    """An authenticated read of the customer's system, straight from the runner: 404 (no such member) means the token
+    was accepted, 401 means it wasn't. The token is sent, never printed or saved."""
+    try:
+        return httpx.get(
+            f"{MOCK}/v1/members/GR-00000", headers={"Authorization": f"Bearer {token}"}, timeout=10
+        ).status_code
+    except httpx.TransportError:
+        return 0
+
+
+def recreate_with_token(stack: Stack, token: str, *services: str) -> None:
+    """Recreate services with `MOCK_API_TOKEN` from this process's environment. Compose's interpolation prefers it over
+    the env file, so the env file keeps the old value, as a stack mid-rotation would."""
+    command = stack.compose("up", "-d", "--no-deps", "--force-recreate", "--wait", *services)
+    run(command, env={**os.environ, "MOCK_API_TOKEN": token})
+
+
+def drill_d8(env: dict[str, str], stack: Stack, report: Report, out: Path) -> None:
+    """D8, integration-token rotation (SEC-21 exercise #2; `docs/credential-rotation.md`): the customer system's API
+    token is replaced on the running stack. The old token must be refused at once. The app, still holding it, must fail
+    an investigation visibly and show no evidence, and once the app and worker get the new token, the work must succeed.
+    A fresh throwaway value; no value is printed or saved."""
+    old, new = env["MOCK_API_TOKEN"], secrets.token_urlsafe(32)
+    report.check("the old token works before the rotation", mock_status(old) == 404, http=mock_status(old))
+
+    recreate_with_token(stack, new, "mock-api")
+    report.step("customer system restarted with a new token")
+    report.check(
+        "after the rotation the old token is refused and the new one works",
+        mock_status(old) == 401 and mock_status(new) == 404,
+        old_token_http=mock_status(old),
+        new_token_http=mock_status(new),
+    )
+
+    agent = sign_in("agent.ana", env["DEMO_USER_PASSWORD"])
+    row = adjustable_cases(1)[0]
+    request = row["requests"][0]
+    made = agent.api(
+        "POST",
+        "/cases",
+        {
+            "received_at_utc": request["received_at_utc"],
+            "contact_channel": request["contact_channel"],
+            "text": request["text"],
+            "arm": "B",
+            "sender_email": request.get("sender_email"),
+        },
+    )
+    made.raise_for_status()
+    case_id = made.json()["id"]
+    agent.api("POST", f"/cases/{case_id}/investigation")
+    stale = wait_until(
+        partial(read_json, agent, f"/cases/{case_id}"), lambda d: d["investigation"] in ("none", "failed"), 60, 1
+    )
+    report.check(
+        "the app still holding the old token fails visibly and shows nothing it didn't read",
+        stale["investigation"] == "failed" and stale["evidence"] is None and stale["recommendation"] is None,
+        investigation=stale["investigation"],
+    )
+
+    recreate_with_token(stack, new, "app", "worker")
+    report.step("app and worker restarted with the new token")
+    agent = sign_in("agent.ana", env["DEMO_USER_PASSWORD"])  # the app restarted; sign in again to be sure
+    again = agent.api("POST", f"/cases/{case_id}/investigation")
+    done = wait_until(
+        partial(read_json, agent, f"/cases/{case_id}"),
+        lambda d: (
+            d["investigation"] in ("none", "failed") and (d["evidence"] is not None or d["investigation"] == "failed")
+        ),
+        120,
+        2,
+    )
+    report.check(
+        "with the new token the same case is investigated",
+        again.status_code == 202 and done["investigation"] == "none" and done["evidence"] is not None,
+        http=again.status_code,
+        investigation=done["investigation"],
+    )
+    saved = json.dumps(report.__dict__, default=str)
+    report.check("no token value is in the drill's record", old not in saved and new not in saved)
 
 
 def with_model_fault(stack: Stack, fault: str) -> None:
@@ -776,11 +893,13 @@ def run(command: list[str], env: dict[str, str] | None = None) -> None:
 DRILLS: dict[str, Callable[[dict[str, str], Stack, Report, Path], None]] = {
     "d1": drill_d1,
     "d2": drill_d2,
+    "d2b": drill_d2b,
     "d3": drill_d3,
     "d4": drill_d4,
     "d5": drill_d5,
     "d6": drill_d6,
     "d7": drill_d7,
+    "d8": drill_d8,
 }
 
 
