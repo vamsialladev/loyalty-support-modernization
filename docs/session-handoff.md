@@ -129,11 +129,19 @@ merged as fourteen pull requests.
 - **All seven drills pass in one run** (46153749325). ROLL-02 and ROLL-03 are Implemented and verified.
 - **Documents:** rollout stages (ROLL-01), the incident guide, the ownership matrix, an example incident report from
   drill D5 (ROLL-04), business continuity (ENT-36), the AI incident register (ENT-20), break-glass (ENT-26,
-  ADR-0093), and the SEC-21 exercises (`docs/incident-exercises.md`; malicious policy is partial).
+  ADR-0093), and the SEC-21 exercises (`docs/incident-exercises.md`).
+- **Follow-ups built (owner, 2026-11-29; PR #117, ADR-0097):**
+  - BL-M13b-03: `tests/test_malicious_policy.py`, 5 tests, instructions planted in a policy's own prose. SEC-21 is
+    **Implemented and verified**; exercise #1's rotation stays a tabletop, because no model key exists.
+  - BL-M13b-01: a `job_recovered` case event; D3 checks it (7 of 7).
+  - BL-M13b-02: investigations get 9 attempts, about 8.5 minutes. D2b outlasted a 91.3 s outage (7 of 7).
+  - Drill D8, SEC-21 #2: the integration-token rotation on the stack (5 of 5).
+  - 8 planted bugs, all caught (verification log M13b row 14). All nine drills pass (run 46323572926).
 - **Backlog, not built:**
-  - BL-M13b-01: record a recovered job on its case;
-  - BL-M13b-02: investigations outlast a longer customer-system outage;
-  - BL-M13b-03: test malicious policy text.
+  - BL-M13b-04: the arm C prompt doesn't call policy excerpts data (release-gated);
+  - BL-M13b-05: one administrator can publish a policy, and its prose isn't reviewed.
+- **Laptop:** Stage 11 is benchmarking (owner, 2026-11-29). Run only single targeted test files locally; the full
+  suite and the drills run in CI.
 - **Waiting on the owner:** nothing. The checklist in `docs/m13b-plan.md` was answered by the owner's orders of
   2026-11-27 (break-glass as code; drills in CI; no live systems; no spend).
 

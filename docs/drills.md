@@ -1,9 +1,8 @@
 # Operational drills (Milestone 13b; spec F.3, ROLL-02 and ROLL-03, SEC-21)
 
-**Status: prepared, not run.** Each drill below has its setup, steps, measures and pass criteria written down. No
-drill has run yet: they need the local Compose stack, and the owner said on 2026-11-27 not to run anything heavy until
-the machine is free. Each **Result** reads "Not run" until the drill really runs. Then it holds the actual outcome:
-times, counts and what failed, with the evidence file. Local drills aren't proof of production availability.
+**Status: all run, all passed,** in GitHub Actions on throwaway stacks (the table below). Each drill has its setup,
+steps, measures and pass criteria, then its **Result**: the actual outcome, with times, counts, what failed and the
+run it came from. A runner's drill isn't proof of production availability.
 
 Plan and approval checklist: `docs/m13b-plan.md`. Mock AI and synthetic data only. Never against the live Cloud Run
 demo or its Neon database. Cost: $0.
@@ -17,14 +16,15 @@ has both. Timings measured there are a GitHub runner's, not the laptop's, and ea
 | Drill | Where | Status |
 |---|---|---|
 | D7 emergency execution shutdown | GitHub Actions (`scripts/drill.py d7`) | **Passed** 7 of 7 (run 46090558919) |
-| D3 worker crash | GitHub Actions (`scripts/drill.py d3`) | **Passed** 6 of 6 (run 46092829733); the recovery isn't on the case timeline (found) |
+| D3 worker crash | GitHub Actions (`scripts/drill.py d3`) | **Passed** 6 of 6 (run 46092829733); the recovery wasn't on the case timeline (found). **Fixed:** 7 of 7 (run 46323572926), with a check for the recovery event |
 | D5 uncertain adjustment | GitHub Actions (`scripts/drill.py d5`) | **Passed** 7 of 7 (run 46095480270) |
-| D2 customer API outage | GitHub Actions (`scripts/drill.py d2`) | **Passed** 6 of 6 (run 46097832129); a 16 s outage used all 5 attempts (found) |
+| D2 customer API outage | GitHub Actions (`scripts/drill.py d2`) | **Passed** 6 of 6 (run 46097832129); a 16 s outage used all 5 attempts (found). Again 6 of 6 in run 46323572926 |
 | D1 model outage | GitHub Actions (`scripts/drill.py d1`) | **Passed** 5 of 5 (run 46100411460) |
 | D6 incorrect recommendation | GitHub Actions (`scripts/drill.py d6`) | **Passed** 4 of 4 (run 46100411460) |
 | D4 backup and restore | GitHub Actions (`scripts/drill.py d4`) | **Passed** 13 of 13 (run 46153749325), with the fix for a real bug (#113) |
-| SEC-21: integration credential, unauthorized access, leaked test key | GitHub Actions, on the stack | Not run |
-| SEC-21: malicious policy, unexpected agent action, compromised dependency, excessive spend | GitHub Actions, as pytest in the existing CI | Not run |
+| D2b longer customer API outage (BL-M13b-02, ADR-0097) | GitHub Actions (`scripts/drill.py d2b`) | **Passed** 7 of 7 (run 46323572926): a 91.3 s outage, outlasted |
+| D8 integration-token rotation (SEC-21 #2) | GitHub Actions (`scripts/drill.py d8`) | **Passed** 5 of 5 (run 46323572926) |
+| SEC-21: the other exercises | pytest in CI, and tabletops (`docs/incident-exercises.md`) | Passed in CI (run 46323572860) |
 
 The laptop steps below stay for anyone running a drill by hand.
 
@@ -50,7 +50,7 @@ These are proposals for this simulated engagement, stated apart from the measure
 sets their own. The live demo has no backup of its own: its data is reset every day, and Neon's own restore window
 is the only copy (`docs/backup-restore.md`).
 
-## The seven drills
+## The drills (the seven from F.3, plus D2b and D8)
 
 ### D1. Model provider outage
 - **Setup:** the app and the worker are recreated with `MOCK_MODEL_FAULT=unavailable`, so every model call fails as an
@@ -91,6 +91,19 @@ is the only copy (`docs/backup-restore.md`).
   - All 3 finished on their own **38.4 s** after the outage began.
   - **Found: each used 5 of its 5 attempts.** The backoff reaches its last attempt about 30 s in, so a longer outage
     would leave investigations dead until requeued. That's inferred from the schedule, not tested; see the backlog.
+  - **Fixed (BL-M13b-02, ADR-0097):** investigations now get 9 attempts, about 8.5 minutes of retries. D2 again in
+    run 46323572926: 6 of 6, a 16.1 s outage, all 3 finished 38.4 s in, with 5 attempts each. D2b tests the longer
+    outage.
+
+### D2b. A longer customer API outage (BL-M13b-02)
+- **Setup and steps:** D2, with the outage held for 90 s, past the old window of about 30-37 s.
+- **Pass:** D2's criteria, and every investigation finishes with more attempts than the old limit of 5. Under the old
+  limit, they would have gone dead.
+- **Result (GitHub Actions run 46323572926, 2026-11-29): passed, 7 of 7.**
+  - The outage lasted **91.3 s**. Readiness said `customer_systems: unreachable` (503).
+  - All 3 cases stayed `queued`, with no evidence and no proposal. They had used 6 attempts each by the end of the
+    hold.
+  - All 3 finished on their own **144.0 s** after the outage began, on their 7th attempt.
 
 ### D3. Worker crash
 - **Setup:** one worker, then a second as the replacement.
@@ -116,6 +129,9 @@ is the only copy (`docs/backup-restore.md`).
   - **Found: the timeline doesn't show the recovery,** so the last pass criterion isn't met as written. The job was
     recovered, but nothing had started on the case, so no case event records it. It was added to the backlog, to
     record a recovered job on the case.
+  - **Fixed (BL-M13b-01, ADR-0097), run 46323572926, 2026-11-29: 7 of 7.** Executed 61.8 s after the kill, exactly 1
+    posting. The timeline now has `job_recovered` between `execution_requested` and `execution_started`, naming the
+    worker that was killed, when its lease ran out and the worker that took over.
 
 ### D4. Database backup and restore, measured (ROLL-03)
 - **Steps:**
@@ -213,18 +229,36 @@ is the only copy (`docs/backup-restore.md`).
   - The first run (46090310680) failed only the audit check, through my script's bug (verification log M13b rows
     1 and 2).
 
+### D8. Integration-token rotation (SEC-21 exercise #2)
+- **Setup:** a fresh throwaway token, made in the drill and never printed. Compose is given it through the drill's
+  own environment, so the env file keeps the old value, as a stack mid-rotation would.
+- **Steps:**
+  1. Read with the old token.
+  2. Recreate the mock API with the new token, and read with both.
+  3. Investigate a case while the app still holds the old token.
+  4. Recreate the app and the worker with the new token, and investigate the same case again.
+- **Pass:**
+  - the old token is refused at once;
+  - the app with the old token fails visibly and shows nothing it didn't read;
+  - the new token works end to end;
+  - no token value is in the drill's record.
+- **Result (GitHub Actions run 46323572926, 2026-11-29): passed, 5 of 5.**
+  - Old token: 404 before (accepted; no such member), **401 after**. New token: 404.
+  - The investigation under the old token **failed**, with no evidence and no proposal.
+  - With the new token, the same case was investigated.
+  - No value in the record.
 ## SEC-21 incident exercises
-Each starts as a tabletop. Those marked **executed** are run for real: in `pytest` with no stack, or on the stack.
+The record is `docs/incident-exercises.md`. In short, with what changed from the plan that was here:
 
-| Exercise | How | Pass | Result |
-|---|---|---|---|
-| Leaked model key | Tabletop, plus a test-key rotation on the stack (no real key exists in this project) | Rotation steps work, and **the old key is proven to fail** | Not run |
-| Compromised integration credential | Executed on the stack: rotate `MOCK_API_TOKEN` | The old token gets 401, the new one works, and the security event is logged | Not run |
-| Unauthorized access | Executed on the stack: a revoked session, a wrong customer's case, and a forged CSRF token | All refused, each with a security event | Not run |
-| Malicious policy | Executed in pytest: publishing a policy without the second approval, or with an injected instruction | Refused, or treated as data, never as an instruction | Not run |
-| Unexpected agent action | Executed in pytest: a scripted model calls a tool outside its allowlist, or tries to execute | The call is refused, the run stops, the attempt is recorded | Not run |
-| Compromised dependency | Executed: `pip-audit` on the lockfile, plus the steps to pin back a bad release | No known vulnerability, or the pin-back steps work | Not run |
-| Excessive spend | Executed in pytest: runs past the stored daily cap | Blocked at the cap, and the cap survives a restart | Not run |
+| Exercise | How it ran | Result |
+|---|---|---|
+| Leaked model key | Tabletop, plus the controls tested in CI. No model key exists, so "the old key fails" can't be run without the owner's account | Prevention passed; the rotation stays a tabletop |
+| Compromised integration credential | **Drill D8** on the stack: `MOCK_API_TOKEN` replaced while running | **Passed 5 of 5** (run 46323572926): the old token got 401 and the new one 404 (accepted; no such member). The app still holding the old token failed the investigation visibly and showed nothing; with the new token the same case was investigated. No value was printed or saved. **Not checked, unlike the plan:** a security event. The 401 is the mock API's, and the app records no security event for an upstream 401 |
+| Unauthorized access | pytest, and drill D4 for a revoked session across a restore | Passed |
+| Malicious policy | pytest: publishing controls, and **instructions planted in the policy's own prose** (`tests/test_malicious_policy.py`) | Passed. **Unlike the plan:** there's no second approval for publishing to test; one administrator publishes (BL-M13b-05) |
+| Unexpected agent action | pytest, and drill D6 | Passed |
+| Compromised dependency | `pip-audit`, Trivy and an SBOM in CI; the pin-back is a tabletop | Passed |
+| Excessive spend | pytest | Passed |
 
 ## After the drills
 - **One example incident report,** written from a drill that actually ran (ROLL-04). It follows the template in
