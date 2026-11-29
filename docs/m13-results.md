@@ -66,7 +66,7 @@ pricier model saves the same share.
   and on scale.
 - **Answer caching (L1, L2): not built.** In Stage 9's 280 frozen cases, 0 of 910 word-for-word identical masked
   pairs share a correct answer, and no case asks a general policy question ([m13-baseline.md](m13-baseline.md) §2). In
-  real hotel dialogues (MultiWOZ 2.2), 148 of 1,713 hotel turns ask a public question about a named hotel, and 22 of
+  public hotel dialogues (MultiWOZ 2.2, crowd-written role-play), 148 of 1,713 hotel turns ask a public question about a named hotel, and 22 of
   those repeat one about the same hotel (§2b). That kind of cache belongs in front of Stage 1's knowledge assistant
   or a gateway (backlog BL-M13-02), not here.
 - **L4, L5, L6:** no embeddings exist; policy search is a local query with no model call behind it; member data

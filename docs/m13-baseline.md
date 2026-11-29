@@ -70,7 +70,7 @@ distinct sets of policy versions, and 95 reused a set seen earlier; on held-out 
 74 reused one. So policy search results would repeat often, per customer. But search is one local Postgres
 full-text query, with no model call behind it.
 
-### 2b. Real hotel messages: how often is it a general question? (`benchmarks/reports/m13/multiwoz-questions.json`)
+### 2b. Public hotel dialogues: how often is it a general question? (`benchmarks/reports/m13/multiwoz-questions.json`)
 > **Real public conversation data: MultiWOZ 2.2 test split, crowd-written role-play (licence: MIT per the
 > repository, Apache-2.0 per the Hugging Face card; `docs/datasets.md`). No model used.** Added after the owner
 > approved the dataset at the Phase 1 gate (2026-11-26).
