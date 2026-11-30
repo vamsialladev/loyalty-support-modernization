@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-o79U98mSonxUvDkqUhfri07kWq61HcDtV8t3ftYFIlY=' 'sha256-JLpx5CfaK6waZ0Y2x5NuG7yR1PnJjlfaRCBxq4ZAVqU=' gc.zgo.at; style-src 'self'; font-src 'self'; img-src 'self' data: https://vamsialla.goatcounter.com; connect-src 'self' https://vamsialla.goatcounter.com https://loyalty-demo-1023835827965.us-east5.run.app; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-o79U98mSonxUvDkqUhfri07kWq61HcDtV8t3ftYFIlY=' 'sha256-JLpx5CfaK6waZ0Y2x5NuG7yR1PnJjlfaRCBxq4ZAVqU=' gc.zgo.at; style-src 'self' https://loyalty-demo-1023835827965.us-east5.run.app; font-src 'self'; img-src 'self' data: https://vamsialla.goatcounter.com; connect-src 'self' https://vamsialla.goatcounter.com; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Starting the live demo | Vamsi Alla</title>
 <meta name="description" content="Wakes the Stage 9 live demo (mock AI, synthetic data) and opens it when it answers, in about 10 seconds.">
@@ -53,19 +53,20 @@
   <section class="hero">
     <div class="narrow">
       <span class="eyebrow">Live demo · Stage 9</span>
-      <h1>Starting the live demo (~10 s)…</h1>
+      <h1>Waking the demo, about 15 s</h1>
       <p>Loyalty Support Modernization, a public demo with mock AI and synthetic data for a fictional hotel group. It
         sleeps when nobody is using it, so the first visit wakes it up: about 10 seconds after a quiet spell (longer on the first visit of the day, when the daily reset runs). This page
         opens it as soon as it answers.</p>
-      <p id="wake-status" class="small" role="status" aria-live="polite">Waking it up… <span id="wake-elapsed">0</span> s</p>
+      <p id="wake-status" class="small" role="status" aria-live="polite">Waking the demo, about 15 s… <span id="wake-elapsed">0</span> s so far</p>
       <p id="wake-slow" class="small" hidden>This is taking longer than usual. The demo may be paused because its
         monthly spending cap was reached, or its host may be slow. You can use the link below, or come back later.</p>
       <div class="actions">
         <a class="btn primary" id="wake-link" href="https://loyalty-demo-1023835827965.us-east5.run.app/login" rel="noopener noreferrer">Open the demo now</a>
         <a class="btn" href="https://github.com/vamsialladev/loyalty-support-modernization" rel="noopener noreferrer">GitHub</a>
       </div>
-      <p class="small">This page can't tell "awake" from "paused": the browser hides the demo's reply from this site.
-        If the demo is paused by its monthly spending cap, you'll see Google's error page instead of the demo.</p>
+      <p class="small">This page opens the demo only once the demo itself answers. While it starts, Google's host may
+        answer "not available yet" instead; this page keeps waiting through that. If the demo stays paused (its monthly
+        spending cap), this page keeps you here instead of sending you to Google's error page.</p>
       <noscript><p class="small">JavaScript is off, so this page can't wait for the demo. Use the link above; the
         first page may take about 10 seconds to appear, longer on the first visit of the day.</p></noscript>
     </div>

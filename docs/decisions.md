@@ -1523,6 +1523,22 @@ from spec Part 0.6. Later ADRs are made during the build. A decision is changed 
 - **Keep the fast path:** it removes work every start would otherwise repeat, its checks are tested on a real
   Postgres, and the faster probe can't help unless the container is ready sooner.
 
+- **Addendum (2026-11-29): the wake page must tell the demo from Google's 503.**
+  - **Found live by the owner:** the page opened Google's raw "Error: Server Error. The service you requested is not
+    available yet" during a cold start.
+  - **Why:** a `no-cors` fetch can't read the reply, so the script took any answer for "awake". "Can't tell awake
+    from paused" was written as a known limit, and it was a bug: it sent visitors to the error.
+  - **Options considered:** CORS on the app (it would let the page read the status, but it needs a redeploy, and the
+    owner said no Cloud Run changes); an image probe (the app has no public image); a stylesheet probe.
+  - **Chosen: a stylesheet probe.** The page loads the demo's own `/static/console.css` as a print-only stylesheet,
+    with a fresh query string each try, and removes it. A browser fires `load` only for a real stylesheet (200,
+    `text/css`, which the app sends with `nosniff`), and `error` for an HTML error page or a refused connection.
+  - **What changed on the page:** retries back off from 1 s to 8 s. The status says "Waking the demo, about 15 s".
+    CSP `style-src` gains the demo's origin, and `connect-src` loses it.
+  - **Result:** the tests and a planted bug are in verification log M13b row 20.
+  - **What would change this:** the app sending CORS for the wake page's origin (then a readable status is
+    simpler), or a renamed stylesheet (the static test checks the file exists).
+
 ## ADR-0090: Milestone 13 caches only the prompt the model re-reads (Phase 1; approved by the owner, 2026-11-26)
 - **Context:** the owner set Milestone 13 on 2026-11-26: find from Stage 9's own metrics where caching would help
   the support workflow, add it only there, safely, and prove it in business terms with zero wrong reuses. Phase 1
