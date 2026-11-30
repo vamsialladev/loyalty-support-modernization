@@ -1,8 +1,9 @@
 """Open vamsialla.com/loyalty-demo.html in headless Chromium and record what the visitor's tab shows (LIVE-06).
 
 Run by `.github/workflows/wake-page-cold-start.yml` after a wait with nothing sent to the demo, so Cloud Run has
-scaled it to zero. It loads only the public wake page, as a visitor would; the page then wakes the demo and opens its
-sign-in page. Nothing is signed in and nothing is changed.
+scaled it to zero. It loads the public wake page, as a visitor would; the page then wakes the demo and opens its
+sign-in page. Afterwards it reads the demo's stylesheet and sign-in page once each with a plain client, to see
+whether the demo was up, still starting or paused. Nothing is signed in and nothing is changed.
 
 Writes one JSON record:
 - seconds until the demo's `/login` opened;
@@ -58,8 +59,18 @@ def check(wake: str = WAKE) -> dict[str, Any]:
             elif "/static/console.css" in response.url:
                 probes.append({"t": t, "status": response.status})
 
+        def on_failed(request: Any) -> None:
+            if "/static/console.css" in request.url:  # blocked, refused or timed out: no response to record
+                t = round(time.monotonic() - started, 2)
+                probes.append({"t": t, "status": None, "failed": request.failure})
+
+        def on_load(loaded: Any) -> None:
+            if not loaded.url.startswith(wake):  # the wake page names Google's error in its own text: skip it
+                texts.append(loaded.inner_text("body")[:4000])
+
         page.on("response", on_response)
-        page.on("load", lambda loaded: texts.append(loaded.inner_text("body")[:4000]))
+        page.on("requestfailed", on_failed)
+        page.on("load", on_load)
         page.goto(f"{wake}?check={int(time.time())}", wait_until="domcontentloaded")
         record["first_status_line"] = page.inner_text("#wake-status")
         try:
@@ -75,7 +86,28 @@ def check(wake: str = WAKE) -> dict[str, Any]:
         browser.close()
     record |= {"pages_shown": shown, "probes": probes, "error_page_shown": is_error(shown, texts)}
     record["probes_answered_503"] = sum(1 for probe in probes if probe["status"] == 503)
+    record["demo_afterwards"] = read_directly(record)
     return record
+
+
+def read_directly(record: dict[str, Any]) -> dict[str, Any]:
+    """What the demo answers to a plain request once the browser is done: up, still starting, or paused. The wake
+    page can't see this (the browser hides a cross-site reply); a plain client can."""
+    import httpx
+
+    demo = "https://loyalty-demo-1023835827965.us-east5.run.app"
+    seen: dict[str, Any] = {}
+    for path in ("/static/console.css", "/login"):
+        try:
+            reply = httpx.get(demo + path, timeout=90, follow_redirects=False)
+            seen[path] = {
+                "status": reply.status_code,
+                "content_type": reply.headers.get("content-type", ""),
+                "starts": " ".join(reply.text[:160].split()),
+            }
+        except httpx.HTTPError as error:
+            seen[path] = {"error": type(error).__name__}
+    return seen
 
 
 def main(argv: list[str] | None = None) -> int:
