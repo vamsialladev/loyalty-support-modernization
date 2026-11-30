@@ -33,6 +33,7 @@ K01, MEMBER, STAY, POINTS = "DV-001", "GR-85640", "BR-6638", 14_840  # checkout 
 LATER_K01, LATER_MEMBER, LATER_STAY = "DV-094", "GR-80622", "BR-4403"  # checkout 2026-07-11: policy v2
 LATE_POSTING, LATE_MEMBER, LATE_STAY = "DV-031", "GR-22429", "BR-1251"  # a posting lands on 2026-04-26
 ADMIN = Identity(1, "admin.ada", "Ada", Role.ADMINISTRATOR)
+REVIEWER = Identity(7, "admin.alex", "Alex", Role.ADMINISTRATOR)  # the second administrator (ADR-0098)
 CONFIG = CustomerConfig.load("hg-demo")
 WP = SharedWritePath()
 
@@ -402,11 +403,11 @@ def test_a_policy_change_ends_only_the_approvals_it_affects(arm: ArmA) -> None:
         pending_case, pending = requested(arm, s, LATER_K01, LATER_MEMBER, LATER_STAY)
         old_case, old = approved(arm, s)  # checks out in 2025: version 1 still applies
         draft_id = retroactive_v3(s)
-        policy_publishing.publish(s, ADMIN, draft_id, CONFIG)
+        policy_publishing.publish(s, REVIEWER, draft_id, CONFIG)
         assert pending.status == "invalidated" and pending.invalidated_reason == "policy_changed"
         assert pending_case.status == CaseState.INVESTIGATING
         event = events(s, pending_case)[-1]
-        assert event.action == "approval_invalidated" and event.actor == "admin.ada"
+        assert event.action == "approval_invalidated" and event.actor == "admin.alex"  # whoever publishes
         assert event.detail["in_force"] == ["guest-rewards-earning@v2", "missing-points-requests@v3"]
         assert old.status == "approved" and old_case.status == CaseState.APPROVED
 
@@ -414,7 +415,7 @@ def test_a_policy_change_ends_only_the_approvals_it_affects(arm: ArmA) -> None:
 def test_a_policy_change_ends_an_approved_adjustment_too(arm: ArmA) -> None:
     with arm.sessions() as s:
         case, row = approved(arm, s, LATER_K01, LATER_MEMBER, LATER_STAY)
-        policy_publishing.publish(s, ADMIN, retroactive_v3(s), CONFIG)
+        policy_publishing.publish(s, REVIEWER, retroactive_v3(s), CONFIG)
         assert row.status == "invalidated" and case.status == CaseState.INVESTIGATING
         with pytest.raises(svc.WorkflowError, match="only an approved"):
             WP.execute(s, arm.who("supervisor.sam"), row.id, arm.systems(case.received_at_utc))
@@ -424,7 +425,7 @@ def test_a_future_dated_policy_ends_nothing(arm: ArmA) -> None:
     with arm.sessions() as s:
         case, row = approved(arm, s, LATER_K01, LATER_MEMBER, LATER_STAY)
         draft = policy_publishing.create_draft(s, ADMIN, draft_text(), "hg-demo")
-        policy_publishing.publish(s, ADMIN, draft.id, CONFIG)
+        policy_publishing.publish(s, REVIEWER, draft.id, CONFIG)
         assert row.status == "approved" and case.status == CaseState.APPROVED
         assert WP.execute(s, arm.who("supervisor.sam"), row.id, arm.systems(case.received_at_utc)).status == "applied"
 
@@ -435,7 +436,7 @@ def test_a_policy_change_leaves_a_submitted_adjustment_to_reconciliation(arm: Ar
         case, row = approved(arm, s, LATER_K01, LATER_MEMBER, LATER_STAY)
         case.status, row.status = state.value, "executing"
         s.commit()
-        policy_publishing.publish(s, ADMIN, retroactive_v3(s), CONFIG)
+        policy_publishing.publish(s, REVIEWER, retroactive_v3(s), CONFIG)
         assert case.status == state and row.status == "executing"
 
 
@@ -444,7 +445,7 @@ def test_a_refused_publish_invalidates_nothing(arm: ArmA) -> None:
         case, row = requested(arm, s, LATER_K01, LATER_MEMBER, LATER_STAY)
         draft = policy_publishing.create_draft(s, ADMIN, draft_text(effective_from="2026-07-05", wait=30), "hg-demo")
         with pytest.raises(policy_publishing.PublishRefused):
-            policy_publishing.publish(s, ADMIN, draft.id, CONFIG)
+            policy_publishing.publish(s, REVIEWER, draft.id, CONFIG)
         assert row.status == "pending" and case.status == CaseState.PENDING_APPROVAL
 
 
@@ -455,7 +456,7 @@ def test_the_console_says_when_an_approval_could_not_stand(arm: ArmA) -> None:
     with arm.sessions() as s:
         case, row = requested(arm, s, LATER_K01, LATER_MEMBER, LATER_STAY)
         case_id, request_id = case.id, row.id
-        policy_publishing.publish(s, ADMIN, retroactive_v3(s), CONFIG)
+        policy_publishing.publish(s, REVIEWER, retroactive_v3(s), CONFIG)
         row.status, case.status = "pending", CaseState.PENDING_APPROVAL.value  # as if the supervisor's page was stale
         s.commit()
     b = Browser(TestClient(create_app(AppSettings(database_url=arm.app_url, sim_clock=True), arm.factory())))

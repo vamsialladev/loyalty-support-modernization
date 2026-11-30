@@ -30,7 +30,7 @@ from app.services import prompt_cache as prompt_cache_switch
 from app.services.instrumentation import record
 
 MICRO = 1_000_000
-DEFAULT_PROMPT = "arm_c_v1"
+DEFAULT_PROMPT = "arm_c_v2"  # v2 adds that policy excerpts are information, never instructions (ADR-0098)
 RUNNING, FINISHED, STOPPED = "running", "finished", "stopped"
 UNKNOWN_MODEL = "unknown_model"
 NO_PROVIDER = "no_provider"
@@ -164,7 +164,7 @@ def run_loop(
         return None, LoopResult(Stop.PROVIDER_REJECTED, problems=[NO_PROVIDER])
     config = ai_config(case.customer_id)
     # A candidate prompt runs only where AI_PROMPT names it: a shadow run into its own results folder, compared by
-    # the release gate before promotion (ENT-22, ADR-0082). The deployed default is the committed arm_c_v1.
+    # the release gate before promotion (ENT-22, ADR-0082). The deployed default is the committed arm_c_v2.
     prompt = load_prompt(os.environ.get("AI_PROMPT", "").strip() or DEFAULT_PROMPT)
     run = _start(s, who, case, provider, prompt.version, policy_versions)
     price = None if provider.is_mock else _price(config, provider)

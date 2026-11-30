@@ -1,5 +1,8 @@
 """Controlled policy publishing (spec B.6; POL-05): draft, checks, published, and the version it replaces superseded.
 
+Two people (BL-M13b-05, ADR-0098): one administrator writes a draft, and a different one publishes it. Publishing is
+the approval. The author's own attempt is refused and logged.
+
 The checks run on the set of versions as it would be after publishing, so a version that would break an earlier date is
 refused while it's still a draft. A failed check changes nothing except the audit log.
 """
@@ -38,6 +41,7 @@ from app.services.instrumentation import record_system
 
 REGRESSION_DIR = Path(__file__).resolve().parents[2] / "config" / "policy-regression"
 MAX_DRAFT_CHARS = 200_000
+AUTHOR_CANNOT_PUBLISH = "the administrator who wrote this draft can't publish it: a second administrator approves it"
 
 
 def _whole(minimum: int) -> Callable[[Any], bool]:
@@ -203,6 +207,16 @@ def publish(s: Session, who: Identity, row_id: int, config: CustomerConfig) -> P
         raise PublishRefused(["there is no such policy version"])
     if row.status != DRAFT:
         raise PublishRefused([f"{row.policy_id} v{row.version} is already {row.status}"])
+    if who.username == row.created_by:
+        # Two people (BL-M13b-05, ADR-0098): the administrator who wrote the draft can't approve it. Publishing is the
+        # approval, so a second administrator reads the stored text (its checksum is in the audit) and publishes it.
+        problem = AUTHOR_CANNOT_PUBLISH
+        record_system(
+            s, who, "policy_publish_refused", policy=row.policy_id, version=row.version, problems=[problem],
+            refused="author_cannot_publish", author=row.created_by, checksum=row.checksum,
+        )  # fmt: skip
+        s.commit()
+        raise PublishRefused([problem])
     candidate = policies.to_domain(row)
     existing = policies.published_versions(s, config.customer_id)
     golden = load_golden_cases(config.customer_id)
@@ -230,6 +244,8 @@ def publish(s: Session, who: Identity, row_id: int, config: CustomerConfig) -> P
         policy=row.policy_id,
         version=row.version,
         checksum=row.checksum,
+        author=row.created_by,  # the actor is the second administrator, who approved it by publishing
+        approved_by=who.username,
         effective_from=row.effective_from,
         supersedes=closed,
         golden_cases=len(golden),

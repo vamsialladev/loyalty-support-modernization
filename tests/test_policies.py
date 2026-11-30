@@ -33,6 +33,7 @@ CUSTOMER = "hg-demo"
 CONFIG = CustomerConfig.load(CUSTOMER)
 POLICY_DIR = ROOT / "policies/hg-demo"
 ADMIN = Identity(1, "admin.ada", "Ada", Role.ADMINISTRATOR)
+REVIEWER = Identity(7, "admin.alex", "Alex", Role.ADMINISTRATOR)  # the second administrator (ADR-0098)
 AGENT = Identity(2, "agent.ana", "Ana", Role.AGENT)
 V2 = (POLICY_DIR / "missing-points-requests-v2.md").read_text(encoding="utf-8")
 
@@ -143,8 +144,8 @@ def test_publishing_a_future_version_supersedes_the_one_before(s: Session) -> No
     ]
     assert policies.excerpt(s, CUSTOMER, MISSING_POINTS, 3, "3") is None
 
-    published = policy_publishing.publish(s, ADMIN, draft.id, CONFIG)
-    assert published.status == "published" and published.published_by == "admin.ada"
+    published = policy_publishing.publish(s, REVIEWER, draft.id, CONFIG)
+    assert published.status == "published" and published.published_by == "admin.alex"  # the second administrator
     assert published.regression is not None and published.regression["golden_cases"] >= 14
     v2 = row_of(s, 2)
     assert (v2.status, v2.effective_to) == ("superseded", "2026-11-30")
@@ -157,7 +158,7 @@ def test_publishing_a_future_version_supersedes_the_one_before(s: Session) -> No
 def test_changing_what_an_earlier_date_means_is_refused_by_the_golden_cases(s: Session) -> None:
     draft = policy_publishing.create_draft(s, ADMIN, draft_text(effective_from="2026-08-01", wait=30), CUSTOMER)
     with pytest.raises(PublishRefused, match="golden case") as refused:
-        policy_publishing.publish(s, ADMIN, draft.id, CONFIG)
+        policy_publishing.publish(s, REVIEWER, draft.id, CONFIG)
     assert any("day the 14-day wait ends" in p for p in refused.value.problems)
     assert row_of(s, 3).status == "draft" and row_of(s, 2).status == "published" and row_of(s, 2).effective_to is None
     event = s.scalars(select(SystemEvent).where(SystemEvent.action == "policy_publish_refused")).one()
@@ -178,7 +179,7 @@ def test_changing_what_an_earlier_date_means_is_refused_by_the_golden_cases(s: S
 def test_a_draft_with_a_bad_version_date_or_rule_is_refused(s: Session, text: str, message: str) -> None:
     draft = policy_publishing.create_draft(s, ADMIN, text, CUSTOMER)
     with pytest.raises(PublishRefused, match=message):
-        policy_publishing.publish(s, ADMIN, draft.id, CONFIG)
+        policy_publishing.publish(s, REVIEWER, draft.id, CONFIG)
     assert row_of(s, 2).status == "published"
 
 
@@ -186,16 +187,16 @@ def test_an_unknown_policy_is_refused(s: Session) -> None:
     text = draft_text(version=1).replace("policy_id: missing-points-requests", "policy_id: gift-cards", 1)
     draft = policy_publishing.create_draft(s, ADMIN, text, CUSTOMER)
     with pytest.raises(PublishRefused, match="not a known policy"):
-        policy_publishing.publish(s, ADMIN, draft.id, CONFIG)
+        policy_publishing.publish(s, REVIEWER, draft.id, CONFIG)
 
 
 def test_a_published_version_cannot_be_published_again_or_replaced(s: Session) -> None:
     with pytest.raises(PublishRefused, match="already published"):
-        policy_publishing.publish(s, ADMIN, row_of(s, 2).id, CONFIG)
+        policy_publishing.publish(s, REVIEWER, row_of(s, 2).id, CONFIG)
     with pytest.raises(PublishRefused, match="already exists"):
         policy_publishing.create_draft(s, ADMIN, V2.replace("14 days", "15 days"), CUSTOMER)
     with pytest.raises(PublishRefused, match="no such policy"):
-        policy_publishing.publish(s, ADMIN, 99_999, CONFIG)
+        policy_publishing.publish(s, REVIEWER, 99_999, CONFIG)
 
 
 @pytest.mark.parametrize(
@@ -217,6 +218,52 @@ def test_only_an_administrator_manages_policies(s: Session) -> None:
     draft = policy_publishing.create_draft(s, ADMIN, draft_text(), CUSTOMER)
     with pytest.raises(NotPermitted):
         policy_publishing.publish(s, AGENT, draft.id, CONFIG)
+
+
+# ---------- two people (BL-M13b-05, ADR-0098) ----------
+
+
+def last_event(s: Session) -> SystemEvent:
+    return s.scalars(select(SystemEvent).order_by(SystemEvent.id.desc()).limit(1)).one()
+
+
+def test_the_author_cant_publish_their_own_draft_and_the_refusal_is_logged(s: Session) -> None:
+    draft = policy_publishing.create_draft(s, ADMIN, draft_text(), CUSTOMER)
+    with pytest.raises(PublishRefused, match="second administrator"):
+        policy_publishing.publish(s, ADMIN, draft.id, CONFIG)
+    assert row_of(s, 3).status == "draft" and row_of(s, 3).published_by is None
+    assert row_of(s, 2).status == "published"  # nothing it would supersede moved
+    refused = last_event(s)
+    assert (refused.action, refused.actor) == ("policy_publish_refused", "admin.ada")
+    assert refused.detail["refused"] == "author_cannot_publish" and refused.detail["author"] == "admin.ada"
+    assert refused.detail["checksum"] == row_of(s, 3).checksum
+
+
+def test_the_author_is_refused_under_an_emergency_grant_too(s: Session) -> None:
+    """Break-glass raises a person's role, not their name: it can't make the author a second person (ENT-26)."""
+    draft = policy_publishing.create_draft(s, ADMIN, draft_text(), CUSTOMER)
+    elevated = Identity(ADMIN.user_id, "admin.ada", "Ada", Role.ADMINISTRATOR, break_glass_grant=3)
+    with pytest.raises(PublishRefused, match="second administrator"):
+        policy_publishing.publish(s, elevated, draft.id, CONFIG)
+    assert row_of(s, 3).status == "draft"
+
+
+def test_a_second_administrator_publishes_and_both_people_are_recorded(s: Session) -> None:
+    draft = policy_publishing.create_draft(s, ADMIN, draft_text(), CUSTOMER)
+    published = policy_publishing.publish(s, REVIEWER, draft.id, CONFIG)
+    assert (published.created_by, published.published_by) == ("admin.ada", "admin.alex")
+    done = last_event(s)
+    assert (done.action, done.actor) == ("policy_published", "admin.alex")
+    assert (done.detail["author"], done.detail["approved_by"]) == ("admin.ada", "admin.alex")
+    assert done.detail["checksum"] == published.checksum  # the approval is of this exact text
+
+
+@pytest.mark.parametrize("role", [Role.SUPERVISOR, Role.AUDITOR, Role.AGENT])
+def test_the_second_person_must_be_an_administrator(s: Session, role: Role) -> None:
+    draft = policy_publishing.create_draft(s, ADMIN, draft_text(), CUSTOMER)
+    with pytest.raises(NotPermitted):
+        policy_publishing.publish(s, Identity(9, "someone.else", "Someone", role), draft.id, CONFIG)
+    assert row_of(s, 3).status == "draft"
 
 
 def test_the_committed_set_passes_its_own_golden_cases() -> None:
@@ -246,18 +293,26 @@ def signed_in(console: Any, username: str, landing: str = "Points queue") -> Bro
     return browser
 
 
-def test_an_administrator_stores_and_publishes_a_draft_in_the_console(console: Any) -> None:
-    b = signed_in(console, "admin.ada", landing="Configuration")
-    assert b.post("/admin/policies/draft", source=draft_text()).status_code == 200
-    page = b.get("/admin")
-    assert "Run checks and publish" in page.text and "policy_draft_created" in page.text
+def test_one_administrator_drafts_and_another_publishes_in_the_console(console: Any) -> None:
+    author = signed_in(console, "admin.ada", landing="Configuration")
+    assert author.post("/admin/policies/draft", source=draft_text()).status_code == 200
+    page = author.get("/admin")
+    assert "policy_draft_created" in page.text
+    row = page.text.split('data-testid="policy-missing-points-requests-3"')[1].split("</tr>")[0]
+    assert "Waiting for another administrator" in row and "Run checks and publish" not in row  # no author button
     arm = console[0]
     with arm.sessions() as s:
         draft_id = row_of(s, 3).id
-    done = b.post(f"/admin/policies/{draft_id}/publish")
+    refused = author.post(f"/admin/policies/{draft_id}/publish")  # posting past the page is refused too
+    assert refused.status_code == 409 and "second administrator" in refused.text
+
+    reviewer = signed_in(console, "admin.alex", landing="Configuration")
+    row = reviewer.get("/admin").text.split('data-testid="policy-missing-points-requests-3"')[1].split("</tr>")[0]
+    assert "Run checks and publish" in row and "admin.ada" in row
+    done = reviewer.post(f"/admin/policies/{draft_id}/publish")
     assert done.status_code == 200 and "policy_published" in done.text
     with arm.sessions() as s:
-        assert row_of(s, 3).published_by == "admin.ada"
+        assert (row_of(s, 3).created_by, row_of(s, 3).published_by) == ("admin.ada", "admin.alex")
 
 
 def test_a_refused_publish_shows_why(console: Any) -> None:
@@ -265,7 +320,7 @@ def test_a_refused_publish_shows_why(console: Any) -> None:
     b.post("/admin/policies/draft", source=draft_text(version=9))
     with console[0].sessions() as s:
         draft_id = row_of(s, 9).id
-    refused = b.post(f"/admin/policies/{draft_id}/publish")
+    refused = signed_in(console, "admin.alex", landing="Configuration").post(f"/admin/policies/{draft_id}/publish")
     assert refused.status_code == 409 and "next version" in refused.text
 
 

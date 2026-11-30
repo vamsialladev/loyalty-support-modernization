@@ -34,6 +34,7 @@ pytestmark = [pytest.mark.postgres, needs_postgres]
 K01, MEMBER, STAY = "DV-001", "GR-85640", "BR-6638"  # checkout 2025-11-29: policy v1
 LATER_K01, LATER_MEMBER, LATER_STAY = "DV-094", "GR-80622", "BR-4403"  # checkout 2026-07-11: policy v2
 ADMIN = Identity(1, "admin.ada", "Ada", Role.ADMINISTRATOR)
+REVIEWER = Identity(7, "admin.alex", "Alex", Role.ADMINISTRATOR)  # the second administrator (ADR-0098)
 CONFIG = CustomerConfig.load("hg-demo")
 WP = SharedWritePath()
 
@@ -85,7 +86,7 @@ def test_a_published_policy_invalidates_affected_approvals_in_the_same_transacti
         approve(arm, s, old_case, old)
         pending_id, old_id = pending.id, old.id
         draft_id = retroactive_draft(s)
-        policy_publishing.publish(s, ADMIN, draft_id, CONFIG)
+        policy_publishing.publish(s, REVIEWER, draft_id, CONFIG)
     with arm.sessions() as s:
         reread = s.get(AdjustmentRequestRow, pending_id)
         kept = s.get(AdjustmentRequestRow, old_id)
@@ -111,7 +112,7 @@ def test_a_publish_that_fails_part_way_changes_nothing(arm: ArmA, monkeypatch: p
 
     monkeypatch.setattr(approvals, "invalidate_for_policy_change", fails_after_invalidating)
     with arm.sessions() as s, pytest.raises(RuntimeError):
-        policy_publishing.publish(s, ADMIN, draft_id, CONFIG)
+        policy_publishing.publish(s, REVIEWER, draft_id, CONFIG)
     with arm.sessions() as s:
         reread = s.get(AdjustmentRequestRow, row_id)
         assert reread is not None and reread.status == "pending"
@@ -138,7 +139,7 @@ def test_two_requests_racing_a_publish_end_consistent(arm: ArmA) -> None:
         start.wait()
         with arm.sessions() as s:
             try:
-                policy_publishing.publish(s, ADMIN, draft_id, CONFIG)
+                policy_publishing.publish(s, REVIEWER, draft_id, CONFIG)
             except BaseException as exc:
                 problems.append(exc)
 
