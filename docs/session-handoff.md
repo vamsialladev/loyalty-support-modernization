@@ -161,9 +161,10 @@ merged as fourteen pull requests.
   - A second administrator publishes a draft. The author's attempt is refused and audited, even under break-glass.
     New local demo account `admin.alex`; the public demo still has no administrator.
   - 6 planted bugs, all caught (verification log M13b row 18).
-- **Next (owner, 2026-11-29):** the site's Stage 9 "Live demo" link and the wake page showed Google's raw "not
-  available yet" 503 on a cold start. Fix it in a PR to `vamsialladev.github.io`, test from a true cold start, no
-  Cloud Run changes.
+- **Wake page fixed (owner's report, 2026-11-29):** it opened Google's raw 503 "not available yet" on a cold start,
+  because a `no-cors` fetch can't read the reply. Now it probes the demo's own stylesheet and waits through that 503
+  (ADR-0089 addendum; verification log M13b row 20). The card's link was already right. The site copy ships by a PR
+  to `vamsialladev.github.io`. No Cloud Run change.
 - **Laptop:** Stage 11 is benchmarking (owner, 2026-11-29). Run only single targeted test files locally; the full
   suite and the drills run in CI.
 - **Waiting on the owner:** nothing. The checklist in `docs/m13b-plan.md` was answered by the owner's orders of
