@@ -291,6 +291,8 @@ docker compose exec worker python -m app.worker --requeue 12
 ```
 
 The kill switch is on the Configuration page; sign in as `admin.ada`. `auditor.abe` reads cases and changes nothing.
+A policy draft needs two administrators: `admin.ada` writes it and `admin.alex` publishes it, or the other way
+round. The author can't publish their own draft (ADR-0098).
 
 **Starter kit vs customer-specific:** see the swap guide's Milestone 6 section.
 

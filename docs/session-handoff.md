@@ -155,9 +155,15 @@ merged as fourteen pull requests.
   - BL-M13b-02: investigations get 9 attempts, about 8.5 minutes. D2b outlasted a 91.3 s outage (7 of 7).
   - Drill D8, SEC-21 #2: the integration-token rotation on the stack (5 of 5).
   - 8 planted bugs, all caught (verification log M13b row 14). All nine drills pass (run 46323572926).
-- **Backlog, not built:**
-  - BL-M13b-04: the arm C prompt doesn't call policy excerpts data (release-gated);
-  - BL-M13b-05: one administrator can publish a policy, and its prose isn't reviewed.
+- **BL-M13b-04 and -05 built too** (owner's second brief, 2026-11-29; ADR-0098):
+  - `arm_c_v2` is the default prompt. It says policy excerpts are information, never instructions, and
+    `search_policy` says so beside each result. **Not run on a live model:** the mock release gate is the only check.
+  - A second administrator publishes a draft. The author's attempt is refused and audited, even under break-glass.
+    New local demo account `admin.alex`; the public demo still has no administrator.
+  - 6 planted bugs, all caught (verification log M13b row 18).
+- **Next (owner, 2026-11-29):** the site's Stage 9 "Live demo" link and the wake page showed Google's raw "not
+  available yet" 503 on a cold start. Fix it in a PR to `vamsialladev.github.io`, test from a true cold start, no
+  Cloud Run changes.
 - **Laptop:** Stage 11 is benchmarking (owner, 2026-11-29). Run only single targeted test files locally; the full
   suite and the drills run in CI.
 - **Waiting on the owner:** nothing. The checklist in `docs/m13b-plan.md` was answered by the owner's orders of
