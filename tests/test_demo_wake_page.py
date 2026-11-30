@@ -198,3 +198,28 @@ def test_a_demo_that_stays_unavailable_keeps_the_visitor_here(chromium: Any) -> 
         assert in_flight <= 1  # each probe is removed when it settles; none piles up or styles the page
     finally:
         context.close()
+
+
+def test_the_cold_start_check_counts_any_5xx_or_googles_text_as_an_error() -> None:
+    from scripts.wake_page_check import is_error
+
+    ok = [{"status": 200, "url": "https://vamsialla.com/loyalty-demo.html"}, {"status": 200, "url": f"{DEMO}/login"}]
+    assert not is_error(ok, ["Sign in"])
+    assert is_error([*ok[:1], {"status": 503, "url": f"{DEMO}/login"}], [])
+    assert is_error(ok, ["Error: Server Error The service you requested is not available yet."])
+
+
+def test_the_cold_start_workflow_reads_no_secret_waits_first_and_keeps_its_record() -> None:
+    import yaml
+
+    text = (ROOT / ".github" / "workflows" / "wake-page-cold-start.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    assert "secrets." not in text and workflow["permissions"] == {"contents": "read"}
+    for forbidden in ("gcloud", "neon.tech", "run.app"):
+        assert forbidden not in text  # it opens the public wake page only, and never touches Cloud Run's settings
+    steps = workflow["jobs"]["cold-start"]["steps"]
+    names = [step.get("name", "") for step in steps]
+    assert names.index("Wait with the demo untouched, so it scales to zero") < names.index(
+        "Open vamsialla.com/loyalty-demo.html headless and record what the tab shows"
+    )
+    assert any(step.get("uses", "").startswith("actions/upload-artifact@") for step in steps)
