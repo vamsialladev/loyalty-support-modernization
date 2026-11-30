@@ -1,9 +1,13 @@
 """The wake page for vamsialla.com (LIVE-06): `site/loyalty-demo.html` and `site/assets/demo-wake.js`.
 
 Static checks hold the page to the portfolio site's rules (CSP without 'unsafe-inline', every inline script hashed,
-the demo's origin in connect-src only, external links with rel="noopener noreferrer") and to the demo's facts (poll
-/login, never /healthz; the 5.9 labels; the honest "paused" note). A browser test serves both files from a fake
-vamsialla.com and fakes a sleeping demo: two failed tries, then an answer, then the page must open the demo.
+the demo's origin in style-src only, external links with rel="noopener noreferrer") and to the demo's facts (probe
+the demo's own stylesheet, never /healthz; the labels; the honest notes).
+
+Browser tests serve both files from a fake vamsialla.com and fake a waking demo. The bug they hold (found live,
+2026-11-29): while Cloud Run started the instance, Google's front end answered with its own 503 page ("The service you
+requested is not available yet"), and the old script, which couldn't read the reply, took that for "awake" and sent
+the visitor to it. Now only the demo's real stylesheet counts.
 """
 
 from __future__ import annotations
@@ -22,6 +26,13 @@ ROOT = Path(__file__).resolve().parent.parent
 PAGE = (ROOT / "site" / "loyalty-demo.html").read_text(encoding="utf-8")
 SCRIPT = (ROOT / "site" / "assets" / "demo-wake.js").read_text(encoding="utf-8")
 DEMO = "https://loyalty-demo-1023835827965.us-east5.run.app"
+PROBE = f"{DEMO}/static/console.css"
+SITE = "https://vamsialla.test"
+# What Google's front end sent during the cold start the owner hit (2026-11-29), as HTML with a 503.
+NOT_AVAILABLE_YET = (
+    "<html><head><title>Error 503 (Server Error)!!1</title></head><body><h1>Error: Server Error</h1>"
+    "<p>The service you requested is not available yet. Please try again in 30 seconds.</p></body></html>"
+)
 
 
 def csp() -> dict[str, list[str]]:
@@ -35,18 +46,21 @@ def test_the_demo_url_matches_the_readme_and_the_hosting_guide() -> None:
     assert f'id="wake-link" href="{DEMO}/login"' in PAGE  # the script reads its target from this one link
 
 
-def test_it_polls_login_never_healthz() -> None:
+def test_it_probes_the_demos_own_stylesheet_never_healthz_and_never_a_blind_fetch() -> None:
     assert "healthz" not in PAGE
-    assert "healthz" not in SCRIPT.replace("never /healthz", "")  # only the comment explaining why may name it
-    assert "fetch(target" in SCRIPT and 'mode: "no-cors"' in SCRIPT
+    assert "healthz" not in SCRIPT.replace("Never /healthz", "")  # only the comment explaining why may name it
+    assert '"/static/console.css"' in SCRIPT and '"?wake="' in SCRIPT  # a fresh URL each try: no cached "awake"
+    assert "fetch(" not in SCRIPT.split("*/", 1)[1]  # a cross-site fetch can't read the reply: that was the bug
+    assert 'sheet.media = "print"' in SCRIPT and "removeChild(sheet)" in SCRIPT  # never applied on screen
+    assert (ROOT / "app" / "web" / "static" / "console.css").is_file()  # the probe's file exists in the app
 
 
-def test_the_csp_allows_the_demo_for_connections_only_and_no_unsafe_inline() -> None:
+def test_the_csp_allows_the_demo_for_its_stylesheet_only_and_no_unsafe_inline() -> None:
     policy = csp()
-    assert DEMO in policy["connect-src"]
+    assert DEMO in policy["style-src"]
     for directive, sources in policy.items():
         assert "'unsafe-inline'" not in sources, directive
-        if directive != "connect-src":
+        if directive != "style-src":
             assert DEMO not in sources, directive
     assert policy["default-src"] == ["'self'"]
 
@@ -70,8 +84,10 @@ def test_external_links_open_safely_and_the_page_is_labelled_honestly() -> None:
     assert "mock AI and synthetic data" in text and "fictional hotel group" in text
     label = "about 10 seconds after a quiet spell (longer on the first visit of the day, when the daily reset runs)"
     assert label in text  # the 5.9 label (owner, 2026-11-27), measured (M12 row 47)
+    assert "<h1>Waking the demo, about 15 s</h1>" in PAGE  # the owner's wording, 2026-11-29
     assert "20 s" not in text and "20 seconds" not in text and "about 90" not in text  # the old wait is gone
-    assert "spending cap" in text and "can't tell" in text
+    assert "spending cap" in text and "not available yet" in text and "keeps waiting" in text
+    assert "can't tell" not in text  # it can now: only the demo's own file counts
     assert '<meta name="robots" content="noindex, follow">' in PAGE
     assert PAGE.count("<h1>") == 1 and 'role="status"' in PAGE
 
@@ -83,63 +99,102 @@ def test_no_nav_item_is_marked_current() -> None:
     assert 'class="more current"' not in PAGE
 
 
-@pytest.mark.browser
-def test_the_page_waits_for_the_demo_then_opens_it(chromium: Any) -> None:  # noqa: F811
-    site = "https://vamsialla.test"
-    fast = PAGE.replace('<html lang="en">', '<html lang="en" data-wake-retry-ms="200" data-wake-slow-ms="300">')
-    tries: list[str] = []
+def fast(retry_ms: int, slow_ms: int) -> str:
+    timing = f'data-wake-retry-ms="{retry_ms}" data-wake-retry-cap-ms="{retry_ms * 2}" data-wake-slow-ms="{slow_ms}"'
+    return PAGE.replace('<html lang="en">', f'<html lang="en" {timing}>')
+
+
+def run_page(chromium: Any, waking: Any, body: str) -> tuple[Any, Any, list[str], list[str]]:  # noqa: F811
+    """Open the wake page against a fake demo. `waking(route, n)` answers the n-th request to the demo, any path, and
+    returns True once it has answered for itself (as Cloud Run does once the instance is up); after that the demo
+    answers normally. Returns the context, the page, the probe URLs and every page the visitor's tab showed, with its
+    status."""
+    probes: list[str] = []
+    shown: list[str] = []
+    seen = {"demo": 0, "up": False}
     context = chromium.new_context()
     page = context.new_page()
 
+    def navigated(response: Any) -> None:
+        if response.request.is_navigation_request() and response.frame == page.main_frame:
+            shown.append(f"{response.status} {response.url}")
+
+    page.on("response", navigated)
+
     def serve(route: Any) -> None:
         url = route.request.url
-        if url == f"{site}/loyalty-demo.html":
-            route.fulfill(status=200, content_type="text/html", body=fast)
-        elif url == f"{site}/assets/demo-wake.js":
+        if url == f"{SITE}/loyalty-demo.html":
+            route.fulfill(status=200, content_type="text/html", body=body)
+        elif url == f"{SITE}/assets/demo-wake.js":
             route.fulfill(status=200, content_type="text/javascript", body=SCRIPT)
         elif url.startswith(DEMO):
-            tries.append(url)
-            if len(tries) <= 2:
-                route.abort("connectionrefused")  # still starting
+            if url.startswith(PROBE):
+                probes.append(url)
+            seen["demo"] += 1
+            if not seen["up"] and waking(route, seen["demo"]):
+                return
+            seen["up"] = True
+            if url.startswith(PROBE):
+                route.fulfill(status=200, content_type="text/css", body="body{}")
             else:
                 route.fulfill(status=200, content_type="text/html", body="<title>Sign in</title>the demo")
         else:
             route.fulfill(status=404, body="")  # fonts, styles, analytics: not needed here
 
     context.route("**/*", serve)
+    page.goto(f"{SITE}/loyalty-demo.html")
+    return context, page, probes, shown
+
+
+@pytest.mark.browser
+def test_googles_not_available_yet_page_means_still_waking(chromium: Any) -> None:  # noqa: F811
+    def waking(route: Any, n: int) -> bool:
+        if n <= 3:  # Google's front end answers while the instance starts
+            route.fulfill(status=503, content_type="text/html; charset=UTF-8", body=NOT_AVAILABLE_YET)
+            return True
+        return False
+
+    context, page, probes, shown = run_page(chromium, waking, fast(150, 60_000))
     try:
-        page.goto(f"{site}/loyalty-demo.html")
-        page.wait_for_url(f"{DEMO}/login", timeout=15_000)
+        playwright_api.expect(page.locator("#wake-status")).to_contain_text("Waking the demo, about 15 s")
+        page.wait_for_url(f"{DEMO}/login", timeout=20_000)
         assert page.title() == "Sign in"
-        assert all(url == f"{DEMO}/login" for url in tries)
-        assert len(tries) >= 3  # two refused tries, then the answer
+        assert len(probes) == 4 and len(set(probes)) == 4  # three 503s waited through, each try a fresh URL
+        assert all(p.startswith(f"{PROBE}?wake=") for p in probes)
+        assert shown == [f"200 {SITE}/loyalty-demo.html", f"200 {DEMO}/login"]  # never Google's error page
     finally:
         context.close()
 
 
 @pytest.mark.browser
-def test_a_slow_demo_shows_the_paused_note_and_keeps_the_link(chromium: Any) -> None:  # noqa: F811
-    site = "https://vamsialla.test"
-    fast = PAGE.replace('<html lang="en">', '<html lang="en" data-wake-retry-ms="100" data-wake-slow-ms="500">')
-    context = chromium.new_context()
-    page = context.new_page()
+def test_a_refused_connection_also_means_still_waking(chromium: Any) -> None:  # noqa: F811
+    def waking(route: Any, n: int) -> bool:
+        if n <= 2:
+            route.abort("connectionrefused")
+            return True
+        return False
 
-    def serve(route: Any) -> None:
-        url = route.request.url
-        if url == f"{site}/loyalty-demo.html":
-            route.fulfill(status=200, content_type="text/html", body=fast)
-        elif url == f"{site}/assets/demo-wake.js":
-            route.fulfill(status=200, content_type="text/javascript", body=SCRIPT)
-        elif url.startswith(DEMO):
-            route.abort("connectionrefused")  # never answers
-        else:
-            route.fulfill(status=404, body="")
-
-    context.route("**/*", serve)
+    context, page, probes, shown = run_page(chromium, waking, fast(150, 60_000))
     try:
-        page.goto(f"{site}/loyalty-demo.html")
+        page.wait_for_url(f"{DEMO}/login", timeout=20_000)
+        assert len(probes) == 3 and shown == [f"200 {SITE}/loyalty-demo.html", f"200 {DEMO}/login"]
+    finally:
+        context.close()
+
+
+@pytest.mark.browser
+def test_a_demo_that_stays_unavailable_keeps_the_visitor_here(chromium: Any) -> None:  # noqa: F811
+    def waking(route: Any, n: int) -> bool:
+        route.fulfill(status=503, content_type="text/html; charset=UTF-8", body=NOT_AVAILABLE_YET)
+        return True  # never wakes
+
+    context, page, probes, shown = run_page(chromium, waking, fast(100, 1_500))
+    try:
         playwright_api.expect(page.locator("#wake-slow")).to_be_visible(timeout=10_000)
-        assert page.url == f"{site}/loyalty-demo.html"  # it never sends the visitor to a page that didn't answer
+        assert len(probes) >= 3  # it kept trying, with backoff
+        assert shown == [f"200 {SITE}/loyalty-demo.html"]  # it never sent the visitor anywhere
         assert page.locator("#wake-link").get_attribute("href") == f"{DEMO}/login"
+        in_flight = page.evaluate(f"document.querySelectorAll('link[href^=\"{PROBE}\"]').length")
+        assert in_flight <= 1  # each probe is removed when it settles; none piles up or styles the page
     finally:
         context.close()

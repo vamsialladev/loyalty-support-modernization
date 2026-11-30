@@ -1,26 +1,33 @@
 /* Wakes the Stage 9 live demo, then opens it (LIVE-06). Served from vamsialla.com as /assets/demo-wake.js.
  *
- * The demo runs on Cloud Run with at most one instance and none while idle, so a first visit waits about 10 s while
- * it starts (longer on the day's first visit, when the daily reset runs). This script asks the demo for /login (never /healthz: Cloud Run reserves paths ending in "z" and
- * answers them itself, without waking the instance), waits for any answer, then sends the visitor there.
+ * The demo runs on Cloud Run with at most one instance and none while idle, so a first visit waits while it starts.
+ * Until the instance is ready, Google's front end can answer with its own page instead ("Error: Server Error. The
+ * service you requested is not available yet. Please try again in 30 seconds.", HTTP 503). That page must never be
+ * mistaken for the demo (found live, 2026-11-29).
  *
- * The request is "no-cors": the browser hides the reply from this site, so the script can't tell a working demo
- * from Google's "paused" page (the monthly spending cap). Any answer counts as "awake"; the page says so.
+ * So this script doesn't fetch: a cross-site fetch can't read the reply, and Google's 503 looked like an answer. It
+ * loads the demo's own stylesheet, /static/console.css, as a stylesheet that applies to print only, and removes it
+ * again. A browser fires "load" only for a real stylesheet (200, text/css), and "error" for Google's HTML error page
+ * or a refused connection. So "load" means the demo itself answered. Each try has its own query string, so a
+ * cached copy can't count as awake. Never /healthz: Cloud Run answers paths ending in "z" itself.
  */
 (function () {
   "use strict";
   var link = document.getElementById("wake-link");
-  if (!link || !window.fetch) { return; }  // no script support: the visible link still works
+  if (!link || !document.createElement) { return; }  // no script support: the visible link still works
   var target = link.href;  // the demo's /login, in the HTML only, so there is one place to change it
+  var probe = new URL("/static/console.css", target).href;
   var root = document.documentElement.dataset;
-  var retryMs = Number(root.wakeRetryMs || 3000);
+  var retryMs = Number(root.wakeRetryMs || 1000);  // the first wait; it doubles up to retryCapMs
+  var retryCapMs = Number(root.wakeRetryCapMs || 8000);
   var slowMs = Number(root.wakeSlowMs || 120000);
   var giveUpMs = Number(root.wakeGiveUpMs || 300000);
-  var attemptMs = 60000;  // Cloud Run holds the request while the instance starts: one try can take ~20-90 s
+  var attemptMs = 60000;  // Cloud Run can hold a request while the instance starts
   var started = Date.now();
   var status = document.getElementById("wake-status");
   var elapsed = document.getElementById("wake-elapsed");
   var slow = document.getElementById("wake-slow");
+  var tries = 0;
   var done = false;
 
   var timer = window.setInterval(function () {
@@ -35,28 +42,40 @@
     if (status) { status.textContent = text; }
   }
 
+  function later() {
+    var wait = Math.min(retryCapMs, retryMs * Math.pow(2, Math.max(0, tries - 1)));
+    window.setTimeout(attempt, wait);
+  }
+
   function attempt() {
     if (done) { return; }
     if (Date.now() - started >= giveUpMs) {
-      finish("The demo didn't answer. It may be paused for the month, or its host may be down. Try the link below later.");
+      finish("The demo didn't wake up. It may be paused for the month, or its host may be down. Try the link below later.");
       return;
     }
-    var controller = window.AbortController ? new AbortController() : null;
-    var cutoff = controller ? window.setTimeout(function () { controller.abort(); }, attemptMs) : null;
-    window.fetch(target, {
-      mode: "no-cors",
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "follow",
-      signal: controller ? controller.signal : undefined
-    }).then(function () {
-      if (cutoff) { window.clearTimeout(cutoff); }
-      finish("Ready. Opening the demo…");
-      window.location.replace(target);
-    }, function () {
-      if (cutoff) { window.clearTimeout(cutoff); }
-      window.setTimeout(attempt, retryMs);
-    });
+    tries += 1;
+    var sheet = document.createElement("link");
+    var settled = false;
+    function settle(awake) {
+      if (settled) { return; }
+      settled = true;
+      window.clearTimeout(cutoff);
+      if (sheet.parentNode) { sheet.parentNode.removeChild(sheet); }
+      if (done) { return; }
+      if (awake) {
+        finish("Ready. Opening the demo…");
+        window.location.replace(target);
+      } else {
+        later();  // Google's "not available yet" page, a refused connection or a timeout: still waking
+      }
+    }
+    var cutoff = window.setTimeout(function () { settle(false); }, attemptMs);
+    sheet.rel = "stylesheet";
+    sheet.media = "print";  // fetched and checked, never applied to this page on screen
+    sheet.onload = function () { settle(true); };
+    sheet.onerror = function () { settle(false); };
+    sheet.href = probe + "?wake=" + started + "-" + tries;
+    document.head.appendChild(sheet);
   }
 
   attempt();
