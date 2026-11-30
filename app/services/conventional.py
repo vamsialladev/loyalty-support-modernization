@@ -58,6 +58,10 @@ from app.services.customer_config import customer_config
 from app.services.instrumentation import record
 
 INVESTIGATE_JOB = "investigate_case"
+# An investigation only reads, so it's safe to retry for longer than an execution (BL-M13b-02, ADR-0097). 9 attempts
+# wait 2+4+...+256 s = 510 s (up to 637 s with jitter) between them: an outage of about 8.5 minutes is outlasted, where
+# the default 5 gave up after about 30 s. Executions keep the default, and reconciliation its own budget.
+INVESTIGATE_MAX_ATTEMPTS = 9
 INVESTIGATION_EVIDENCE = "consolidated"
 ANSWER_EVIDENCE = "member_answer"
 CLAIMED_STAY_EVIDENCE = "claimed_stay"
@@ -182,6 +186,12 @@ def group_cases(s: Session, case: Case) -> list[Case]:
     return list(s.scalars(select(Case).where(Case.group_ref == case.group_ref).order_by(Case.id)))
 
 
+def enqueue_investigation(s: Session, case: Case, who: Identity) -> Job:
+    """Queue an investigation of this case, with the longer retry budget a read-only job may have (ADR-0097)."""
+    payload = {"case_id": case.id, "user_id": who.user_id}
+    return jobs.enqueue(s, INVESTIGATE_JOB, payload, case_id=case.id, max_attempts=INVESTIGATE_MAX_ATTEMPTS)
+
+
 def failed_investigation(s: Session, case: Case) -> Job | None:
     """The last investigation job, when it died: the page offers a retry, and says why it can't show a result."""
     query = select(Job).where(Job.case_id == case.id, Job.kind == INVESTIGATE_JOB).order_by(Job.id.desc()).limit(1)
@@ -257,7 +267,7 @@ def start_investigation(s: Session, who: Identity, case: Case) -> Job:
     except jobs.Busy:
         s.rollback()  # the case stays as it was; the person tries again later
         raise
-    job = jobs.enqueue(s, INVESTIGATE_JOB, {"case_id": case.id, "user_id": who.user_id}, case_id=case.id)
+    job = enqueue_investigation(s, case, who)
     record(s, case, who, "investigation_requested", job=job.id)
     s.commit()
     return job
@@ -343,7 +353,7 @@ def split_group(s: Session, who: Identity, case: Case, first_stay: str, others: 
         claim_stay(s, who, sibling, stay)
         move(sibling, CaseState.INVESTIGATING)
         sibling.assigned_to = case.assigned_to
-        jobs.enqueue(s, INVESTIGATE_JOB, {"case_id": sibling.id, "user_id": who.user_id}, case_id=sibling.id)
+        enqueue_investigation(s, sibling, who)
         created.append(sibling)
     record(s, case, who, "case_split_by_stay", stays=1 + len(others))
     return created
@@ -671,7 +681,7 @@ def supply_information(
     if state is CaseState.AWAITING_INFORMATION:
         move(case, CaseState.INVESTIGATING)
     record(s, case, who, "information_supplied", kinds=sorted(answers), reply=bool(reply_text.strip()))
-    job = jobs.enqueue(s, INVESTIGATE_JOB, {"case_id": case.id, "user_id": who.user_id}, case_id=case.id)
+    job = enqueue_investigation(s, case, who)
     s.commit()
     return job
 

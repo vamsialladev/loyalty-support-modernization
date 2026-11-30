@@ -73,7 +73,8 @@ def test_the_drills_workflow_reads_no_secret_runs_one_at_a_time_and_keeps_its_ou
     assert "docker compose -p ci --env-file .env.ci down -v" in text  # the throwaway stack is removed
     for forbidden in ("run.app", "neon.tech", "gcloud"):
         assert forbidden not in text  # never the live demo, Cloud Run or Neon
-    assert set(drill.DRILLS) == {"d1", "d2", "d3", "d4", "d5", "d6", "d7"}  # all seven F.3 drills
+    # The seven F.3 drills; D2b (D2's outage held past the old retry window, ADR-0097); D8 (SEC-21 #2, a token rotation)
+    assert set(drill.DRILLS) == {"d1", "d2", "d2b", "d3", "d4", "d5", "d6", "d7", "d8"}
     for name in drill.DRILLS:
         assert f'"{name}"' in text, f"{name} isn't in the workflow's drill list"
 
@@ -108,6 +109,27 @@ def test_readiness_reads_a_restarting_app_as_not_ready(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(drill.httpx, "get", reset)
     assert drill.readiness() == 0  # not an exception: the drill keeps waiting
+
+
+def test_the_rotation_drill_sends_tokens_but_never_prints_or_saves_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, Any] = {}
+
+    def fake_get(url: str, **kwargs: Any) -> Any:
+        seen["url"], seen["headers"] = url, kwargs["headers"]
+        return type("R", (), {"status_code": 401})()
+
+    monkeypatch.setattr(drill.httpx, "get", fake_get)
+    assert drill.mock_status("throwaway-token") == 401
+    assert seen["url"].startswith("http://127.0.0.1:8020/") and seen["headers"]["Authorization"].endswith("-token")
+    source = inspect.getsource(drill.drill_d8) + inspect.getsource(drill.recreate_with_token)
+    assert "print(" not in source  # values go to Compose's environment and the Authorization header only
+    assert "no token value is in the drill's record" in source
+
+    def refused(*args: Any, **kwargs: Any) -> Any:
+        raise drill.httpx.ConnectError("down")
+
+    monkeypatch.setattr(drill.httpx, "get", refused)
+    assert drill.mock_status("x") == 0
 
 
 def test_the_job_check_binds_the_case_number(monkeypatch: pytest.MonkeyPatch) -> None:

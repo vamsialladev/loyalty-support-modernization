@@ -30,8 +30,8 @@ from app import correlation
 from app.domain.business_time import format_utc, parse_utc
 from app.domain.roles import Identity, Role
 from app.observability import tracing
-from app.persistence.models import Job
-from app.services.instrumentation import record_system
+from app.persistence.models import Case, Job
+from app.services.instrumentation import record, record_system
 
 QUEUED, RUNNING, SUCCEEDED, DEAD = "queued", "running", "succeeded", "dead"
 DEFAULT_MAX_ATTEMPTS = 5
@@ -206,11 +206,13 @@ def claim(s: Session, worker_id: str, lease_seconds: float, clock: Clock = db_no
             _go_dead(s, job, "lease_lost_attempts_used", now)
             s.commit()
             continue
+        lost_worker, lost_lease = job.lease_owner, job.lease_expires_utc  # read before the claim overwrites them
         job.status, job.lease_owner, job.lease_token = RUNNING, worker_id, uuid.uuid4().hex
         job.lease_expires_utc, job.heartbeat_at_utc = later(now, lease_seconds), now
         job.attempts += 1
         if recovered:
             record_system(s, SYSTEM, "job_recovered", job=job.id, kind=job.kind, case=job.case_id, attempt=job.attempts)
+            _record_recovery_on_case(s, job, lost_worker, lost_lease)
         claimed = ClaimedJob(
             job.id,
             job.kind,
@@ -224,6 +226,28 @@ def claim(s: Session, worker_id: str, lease_seconds: float, clock: Clock = db_no
         )
         s.commit()
         return claimed
+
+
+def _record_recovery_on_case(s: Session, job: Job, lost_worker: str | None, lost_lease: str | None) -> None:
+    """Put the recovery on the case's own timeline too (BL-M13b-01, drill D3; ADR-0097). Before this, only the system
+    log said a worker had died holding the case's job, so someone reading the case saw a gap they couldn't explain."""
+    if job.case_id is None:
+        return
+    case = s.get(Case, job.case_id)
+    if case is None:
+        return
+    record(
+        s,
+        case,
+        SYSTEM,
+        "job_recovered",
+        job=job.id,
+        kind=job.kind,
+        attempt=job.attempts,
+        previous_worker=lost_worker,
+        lease_expired_utc=lost_lease,
+        new_worker=job.lease_owner,
+    )
 
 
 def _owned(job: ClaimedJob) -> Any:

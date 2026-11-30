@@ -77,7 +77,7 @@ class ArmA:
         return ids[nth]
 
 
-def make_arm_a(template: dict[str, Any], tmp_path: Path) -> ArmA:
+def make_arm_a(template: dict[str, Any], tmp_path: Path, policy_dir: Path | None = None) -> ArmA:
     mock_path = tmp_path / "mock.db"
     shutil.copyfile(template["path"], mock_path)
     mock_url = f"sqlite:///{mock_path.as_posix()}"
@@ -98,7 +98,7 @@ def make_arm_a(template: dict[str, Any], tmp_path: Path) -> ArmA:
     password = secrets.token_urlsafe(16)
     with sessions() as s:
         ensure_demo_users(s, password)
-        load_policy_set(s, "hg-demo", ROOT / "policies/hg-demo")
+        load_policy_set(s, "hg-demo", policy_dir or ROOT / "policies/hg-demo")
     return ArmA(
         sessions,
         mock_client,
