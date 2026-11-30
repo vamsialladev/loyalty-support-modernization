@@ -96,7 +96,7 @@ class Prompt:
 
 
 @lru_cache(maxsize=8)
-def load_prompt(name: str = "arm_c_v1") -> Prompt:
+def load_prompt(name: str = "arm_c_v2") -> Prompt:
     source = (ROOT / "config/prompts" / f"{name}.md").read_text(encoding="utf-8").replace("\r\n", "\n")
     _empty, front, body = source.split("---\n", 2)
     return Prompt(str(yaml.safe_load(front)["version"]), body.strip())

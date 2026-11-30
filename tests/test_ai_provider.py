@@ -244,7 +244,7 @@ def test_a_live_runs_cost_is_recorded_as_it_goes(arm: ArmA) -> None:
         assert result.stop is Stop.MISSING_INFORMATION
         assert run is not None and run.cost_microusd == 150 and run.is_mock is False
         assert spent_microusd(s, periods()[0]) == 150
-        assert run.policy_versions == ["p@1"] and run.prompt_version == "arm_c_v1" and run.status == "finished"
+        assert run.policy_versions == ["p@1"] and run.prompt_version == "arm_c_v2" and run.status == "finished"
 
 
 def test_run_records_hold_no_evidence_and_no_secret(arm: ArmA) -> None:

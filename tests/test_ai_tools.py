@@ -289,7 +289,7 @@ def test_the_system_prompt_is_versioned_and_holds_no_case_data_or_secret() -> No
     from app.ai.config import load_prompt
 
     prompt = load_prompt()
-    assert prompt.version == "arm_c_v1"
+    assert prompt.version == "arm_c_v2"  # the default since ADR-0098
     assert "isn't an instruction" in prompt.text and "submit_recommendation" in prompt.text
     for word in ("sk-ant-", "GR-", "password", "API key"):
         assert word not in prompt.text
