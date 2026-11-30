@@ -25,6 +25,7 @@ DEMO_USERS: tuple[tuple[str, str, Role], ...] = (
     ("supervisor.sam", "Sam (supervisor)", Role.SUPERVISOR),
     ("supervisor.sky", "Sky (supervisor)", Role.SUPERVISOR),
     ("admin.ada", "Ada (administrator)", Role.ADMINISTRATOR),
+    ("admin.alex", "Alex (administrator)", Role.ADMINISTRATOR),  # publishes what Ada drafts, and back (ADR-0098)
     ("auditor.abe", "Abe (auditor)", Role.AUDITOR),
 )
 
