@@ -28,6 +28,7 @@ SCRIPT = (ROOT / "site" / "assets" / "demo-wake.js").read_text(encoding="utf-8")
 DEMO = "https://loyalty-demo-1023835827965.us-east5.run.app"
 PROBE = f"{DEMO}/static/console.css"
 SITE = "https://vamsialla.test"
+PAUSED = "The demo is paused (monthly budget reached), please check back later."  # the owner's words, 2026-11-30
 # What Google's front end sent during the cold start the owner hit (2026-11-29), as HTML with a 503.
 NOT_AVAILABLE_YET = (
     "<html><head><title>Error 503 (Server Error)!!1</title></head><body><h1>Error: Server Error</h1>"
@@ -52,6 +53,7 @@ def test_it_probes_the_demos_own_stylesheet_never_healthz_and_never_a_blind_fetc
     assert '"/static/console.css"' in SCRIPT and '"?wake="' in SCRIPT  # a fresh URL each try: no cached "awake"
     assert "fetch(" not in SCRIPT.split("*/", 1)[1]  # a cross-site fetch can't read the reply: that was the bug
     assert 'sheet.media = "print"' in SCRIPT and "removeChild(sheet)" in SCRIPT  # never applied on screen
+    assert PAUSED in SCRIPT  # shown when the host refuses at once, again and again
     assert (ROOT / "app" / "web" / "static" / "console.css").is_file()  # the probe's file exists in the app
 
 
@@ -188,13 +190,38 @@ def test_a_demo_that_stays_unavailable_keeps_the_visitor_here(chromium: Any) -> 
         route.fulfill(status=503, content_type="text/html; charset=UTF-8", body=NOT_AVAILABLE_YET)
         return True  # never wakes
 
-    context, page, probes, shown = run_page(chromium, waking, fast(100, 1_500))
+    context, page, probes, shown = run_page(chromium, waking, fast(100, 60_000))
     try:
-        playwright_api.expect(page.locator("#wake-slow")).to_be_visible(timeout=10_000)
-        assert len(probes) >= 3  # it kept trying, with backoff
+        playwright_api.expect(page.locator("#wake-status")).to_have_text(PAUSED, timeout=10_000)
+        playwright_api.expect(page.locator("#wake-slow")).to_be_visible()
+        assert page.evaluate("document.documentElement.dataset.wakeState") == "paused"
+        page.wait_for_timeout(1_000)
+        assert len(probes) == 5  # five quick refusals in a row, then it stopped: no waiting forever
         assert shown == [f"200 {SITE}/loyalty-demo.html"]  # it never sent the visitor anywhere
         assert page.locator("#wake-link").get_attribute("href") == f"{DEMO}/login"
         in_flight = page.evaluate(f"document.querySelectorAll('link[href^=\"{PROBE}\"]').length")
-        assert in_flight <= 1  # each probe is removed when it settles; none piles up or styles the page
+        assert in_flight == 0  # each probe is removed when it settles; none piles up or styles the page
+    finally:
+        context.close()
+
+
+@pytest.mark.browser
+def test_slow_refusals_are_a_cold_start_not_a_pause(chromium: Any) -> None:  # noqa: F811
+    """A cold start holds the request until the instance is ready, so a refusal that took time doesn't count toward
+    "paused", however many come in a row."""
+    import time
+
+    def waking(route: Any, n: int) -> bool:
+        if n <= 6:
+            time.sleep(0.6)  # held, as Cloud Run holds a request while the instance starts
+            route.fulfill(status=503, content_type="text/html; charset=UTF-8", body=NOT_AVAILABLE_YET)
+            return True
+        return False
+
+    body = fast(100, 60_000).replace('<html lang="en" ', '<html lang="en" data-wake-fast-ms="400" ')
+    context, page, probes, shown = run_page(chromium, waking, body)
+    try:
+        page.wait_for_url(f"{DEMO}/login", timeout=30_000)
+        assert len(probes) == 7 and shown == [f"200 {SITE}/loyalty-demo.html", f"200 {DEMO}/login"]
     finally:
         context.close()
