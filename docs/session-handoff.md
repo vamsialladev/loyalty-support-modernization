@@ -165,6 +165,11 @@ merged as fourteen pull requests.
   because a `no-cors` fetch can't read the reply. Now it probes the demo's own stylesheet and waits through that 503
   (ADR-0089 addendum; verification log M13b row 20). The card's link was already right. The site copy ships by a PR
   to `vamsialladev.github.io`. No Cloud Run change.
+- **The demo is paused: the $10 cap was reached in November** (owner, 2026-11-30: "billing is disabled" in Cloud
+  Run's logs). `docs/demo-cost-review.md` says what can and can't have used it, gives the owner read-only commands,
+  and proposes an idle exit after 2 quiet minutes (about $0.86 a month at 100 visits, against $2.42; not built, needs
+  approval). The wake page now says "The demo is paused (monthly budget reached), please check back later." after 5
+  quick refusals. **Waiting on the owner:** the section 3 data, and a decision on option A.
 - **Laptop:** Stage 11 is benchmarking (owner, 2026-11-29). Run only single targeted test files locally; the full
   suite and the drills run in CI.
 - **Waiting on the owner:** nothing. The checklist in `docs/m13b-plan.md` was answered by the owner's orders of

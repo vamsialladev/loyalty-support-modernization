@@ -10,6 +10,12 @@
  * again. A browser fires "load" only for a real stylesheet (200, text/css), and "error" for Google's HTML error page
  * or a refused connection. So "load" means the demo itself answered. Each try has its own query string, so a
  * cached copy can't count as awake. Never /healthz: Cloud Run answers paths ending in "z" itself.
+ *
+ * Paused (2026-11-30): when the month's spend cap is reached, Cloud Run's billing is disabled and Google's front end
+ * refuses every request at once, without starting an instance (a GitHub Actions check saw 40 probes in a row fail
+ * instantly, and the demo answered 503 to a plain client). A cold start is different: Cloud Run holds the first
+ * request until the instance is ready (about 10-21 s measured), then answers. So several quick refusals in a row,
+ * spanning about 15 s, mean "paused": the page says so and stops, instead of waiting for nothing.
  */
 (function () {
   "use strict";
@@ -23,6 +29,10 @@
   var slowMs = Number(root.wakeSlowMs || 120000);
   var giveUpMs = Number(root.wakeGiveUpMs || 300000);
   var attemptMs = 60000;  // Cloud Run can hold a request while the instance starts
+  var fastMs = Number(root.wakeFastMs || 2000);  // a refusal quicker than this didn't wait for an instance to start
+  var pausedAfter = Number(root.wakePausedAfter || 5);  // this many in a row (about 15 s at the default waits)
+  var PAUSED = "The demo is paused (monthly budget reached), please check back later.";
+  var fastInRow = 0;
   var started = Date.now();
   var status = document.getElementById("wake-status");
   var elapsed = document.getElementById("wake-elapsed");
@@ -54,6 +64,7 @@
       return;
     }
     tries += 1;
+    var sent = Date.now();
     var sheet = document.createElement("link");
     var settled = false;
     function settle(awake) {
@@ -65,7 +76,12 @@
       if (awake) {
         finish("Ready. Opening the demo…");
         window.location.replace(target);
+      } else if (Date.now() - sent < fastMs && ++fastInRow >= pausedAfter) {
+        finish(PAUSED);  // refused at once, again and again: nothing is starting
+        if (slow) { slow.hidden = false; }
+        document.documentElement.dataset.wakeState = "paused";
       } else {
+        if (Date.now() - sent >= fastMs) { fastInRow = 0; }  // it waited: something may be starting
         later();  // Google's "not available yet" page, a refused connection or a timeout: still waking
       }
     }
