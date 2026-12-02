@@ -1,0 +1,23 @@
+{# The public demo's 2-minute guided tour (LIVE-13, Milestone 15). Shown only in the public demo. Without JavaScript it's
+   a plain list; /static/tour.js turns it into one step at a time, keyboard operable, and remembers when it's hidden.
+   tests/test_demo_tour.py holds it to at most 8 steps and about 250 words, and checks every link and case it names. #}
+<aside class="tour" id="tour" aria-labelledby="tour-title" data-testid="tour">
+  <h2 id="tour-title">A 2-minute tour</h2>
+  <ol class="tour-steps">
+    <li data-step="sign-in"><strong>Sign in as the agent.</strong> Use the agent button on the sign-in page. Nobody
+      types a password in this demo.</li>
+    <li data-step="queue"><strong>Open <a href="/queue">the queue</a>.</strong> Each sample case has a note saying
+      what to try. All data is synthetic.</li>
+    <li data-step="approval"><strong>The approval path.</strong> Open Clara Kowalski's case, press Investigate, then
+      Request adjustment. The rules work out the points; nothing posts yet.</li>
+    <li data-step="supervisor"><strong>Two people, every time.</strong> Sign out, sign in as the supervisor, open
+      <a href="/approvals">Approvals</a>, approve, then Execute adjustment.</li>
+    <li data-step="refusal"><strong>A refusal.</strong> Open Thomas Costa's case and press Investigate. It was booked
+      through a travel agent, so the policy's channel rule says no, and the case shows the rule.</li>
+    <li data-step="ai"><strong>The AI reading.</strong> Michael Ortega's case drafts notes and a reply. The AI is a
+      mock here, and the rules, not the model, decide the amount.</li>
+    <li data-step="controls"><strong>Controls you can't press here.</strong> An administrator can stop every adjustment
+      (the kill switch) or take time-limited emergency access (break-glass). This public demo has no administrator, on
+      purpose; both are tested in CI. <a href="https://github.com/vamsialladev/loyalty-support-modernization/blob/main/docs/break-glass.md" rel="noopener noreferrer">How they work</a></li>
+  </ol>
+</aside>
