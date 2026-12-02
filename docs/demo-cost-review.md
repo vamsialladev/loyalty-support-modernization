@@ -116,6 +116,7 @@ A "visit" here is a start of about 11 s (revision 00006, measured), 5 minutes of
    gcloud run services update-traffic loyalty-demo --project PROJECT_ID --region us-east5 --to-tags idle-exit-check=100
    ```
    **Expected: about $0.86 a month at 100 visits**, against $2.42 today, with the wake time unchanged (about 11 s).
+   **Withdrawn on 2026-12-02:** Cloud Run restarted the container after each idle exit (section 7).
 4. **Option B only with the code it needs** (hosting guide §2: jobs run inside requests, plus a scheduler). Not
    recommended for this demo.
 
@@ -135,13 +136,22 @@ it's taking longer than usual (the first wake of the day took 89.8 s on 2026-12-
 offline mode (section 9) that never contacts the demo.
 
 ## 7. Recommended setup for December on (Milestone 14; each step needs the owner's approval)
-**Recommended: today's settings plus Milestone 14's code,** not request-based billing. Request-based billing would
+**Measured on 2026-12-02, and it changes this section: the idle exit doesn't work on Cloud Run.** On the no-traffic
+revision `loyalty-demo-00007-log`, each clean exit was followed by a new instance 1-12 s later with no request at
+all: 5 exits and 5 restarts, until Cloud Run's own idle stop 11 minutes after the last request (verification log
+M14-17 row 13). A Cloud Run service keeps an instance for its idle period whether the container exits or not, so
+the "idle exit" row below is withdrawn, and traffic stayed on revision 00006. **Recommended now: Milestone 14's code
+with `DEMO_IDLE_EXIT_MINUTES` left unset** (the faster daily reset, the tour, the refusal sample), at today's cost.
+The deploy is the command below without `,DEMO_IDLE_EXIT_MINUTES=2` and with `--tag m14b-check`; it needs the
+owner's approval.
+
+**Recommended before the measurement (kept for the record): today's settings plus Milestone 14's code,** not request-based billing. Request-based billing would
 starve the worker between requests (section 4, B). The measured wake is 9.2-13.7 s, under the 20 s target.
 
 | Setup | Billed per visit (5 minutes of use) | 100 visits a month, list price | On the bill |
 |---|---|---|---|
 | Today, without the cap test | about 1,210 s | about $2.42 | $0 (inside the free tier) |
-| **Recommended: + idle exit after 2 minutes (LIVE-08)** | about 430 s | **about $0.86** | $0 |
+| ~~+ idle exit after 2 minutes (LIVE-08)~~ withdrawn: Cloud Run restarts the container (row 13) | not 430 s: Cloud Run kept an instance up for its own idle period | (was about $0.86) | $0 |
 | November as measured (the demo alone, about 20 wakes) | 20,777 s in the month | $0.42 | $0 |
 
 The deploy, after the cap test is deleted and Milestone 14 is merged. `NEW_SHA` is the merged commit's image, built
@@ -156,7 +166,13 @@ gcloud run services update-traffic loyalty-demo --project PROJECT_ID --region us
 ```
 Rollback, if anything looks wrong: `gcloud run services update-traffic loyalty-demo --project PROJECT_ID --region us-east5 --to-revisions loyalty-demo-00006-6mc=100`.
 
-## 8. Monitoring and alerts (commands for the owner; nothing is created yet)
+## 8. Monitoring and alerts
+**Done on 2026-12-02 with the owner's approval** (verification log M14-17 rows 14-15): the email channel and the
+alert policy exist (created through the Monitoring API, because the `alpha` and `beta` gcloud components aren't
+installed). The Cloud Run-only alerts budget was refused, because Google allows one budget per project and service
+scope beside the spend cap ("Overlap detected with existing cost view"). So the 50% and 90% alerts are on a
+**project-wide** $10 budget, `loyalty-demo-alerts-10`. Cloud Run is the project's only spend, so it fires no later.
+The commands below are kept for a rebuild.
 **No uptime check against the demo.** Cloud Monitoring's uptime checks run every 1, 5, 10 or 15 minutes, from at
 least three regions. Even at 15 minutes that's a request about every 5 minutes, so the instance would never go idle:
 about **$52 a month** at list price, five times the cap, which would pause the demo within the first week.
@@ -182,6 +198,10 @@ Budget API reference), so 90% needs a second, alerts-only budget for Cloud Run a
   ```powershell
   gcloud services enable billingbudgets.googleapis.com --project PROJECT_ID
   gcloud billing budgets create --billing-account BILLING_ACCOUNT_ID --display-name "loyalty-demo-cloud-run-alerts" --budget-amount 10USD --calendar-period month --filter-projects "projects/PROJECT_ID" --filter-services "services/CLOUD_RUN_SERVICE_ID" --threshold-rule percent=0.5 --threshold-rule percent=0.9
+  ```
+  Beside the Cloud Run spend cap, Google refuses that one (overlap). What works, and what was created:
+  ```powershell
+  gcloud billing budgets create --billing-account BILLING_ACCOUNT_ID --display-name "loyalty-demo-alerts-10" --budget-amount 10USD --calendar-period month --filter-projects "projects/PROJECT_ID" --threshold-rule percent=0.5 --threshold-rule percent=0.9
   ```
 
 ## 9. When the free trial ends (about 2027-02-14, 75 days from 2026-12-01)

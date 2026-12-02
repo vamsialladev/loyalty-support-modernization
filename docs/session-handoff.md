@@ -23,10 +23,24 @@
 - **Site:** wake page (PR #28) and the case study's "What's next" with a "Done since publishing" note (PR #30), both live.
 - **Planted bugs:** 21 of 21 caught: M14 7, M15 6, M17 6, and M16 2 (ZAP must fail a bare server in every run; the
   load gate fails a result over its threshold).
-- **Waiting for the owner (each command in the docs above):** delete `cap-test`; build and deploy M14's image to a
-  no-traffic revision, check it, then move traffic; the log-based error alert and the email channel; the alerts-only
-  budget at 50% and 90%; upgrade the billing account before the trial ends (about 2027-02-14); turning real AI on.
-- **Spend:** $0.
+- **Done with the owner's approval (2026-12-02; verification log M14-17 rows 11-16):**
+  - `cap-test` deleted.
+  - M14's image (`5ba5b3f`) deployed as revision `loyalty-demo-00007-log`, tag `m14-check`, **0% traffic**. Login,
+    tour and agent sign-in work there.
+  - **The idle exit failed on Cloud Run:** after each exit Cloud Run started a new instance with no request (5
+    restarts), until its own idle stop 11 minutes after the last request. It saves nothing, so traffic was **not
+    moved**: 100% stays on `00006-6mc`. The $0.86 a month estimate is withdrawn (`docs/demo-cost-review.md` §7).
+  - The email channel and the error alert policy exist (through the Monitoring API).
+  - The Cloud Run-only alerts budget was refused (overlap with the spend cap), so the $10 alerts budget at 50% and
+    90% covers the whole project (`loyalty-demo-alerts-10`).
+  - Lighthouse on the case study after PR #30: 100 / 100 / 100 / 100 (CI run 46935493760, median of 5).
+- **Waiting for the owner:**
+  - Deploy M14 without the idle exit: §7's command without `DEMO_IDLE_EXIT_MINUTES=2`, tag `m14b-check`, then the
+    same check and traffic move. That brings the faster daily reset, the tour and the refusal sample to the live demo.
+  - Optionally remove the `m14-check` tag, so nobody can wake the failed revision.
+  - Not approved yet: upgrade the billing account before the trial ends (about 2027-02-14), and turn real AI on.
+- **Spend:** $0 beyond Cloud Run's free tier (one 27.6 s start, 5 restarts and about 12 minutes of one instance on the
+  check revision).
 
 ## Stage 9: complete and published (2026-11-29)
 - **Live case study:** https://vamsialla.com/projects/loyalty-safe-ai-caching.html ("Safe AI caching, decided by
