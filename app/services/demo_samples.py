@@ -5,8 +5,9 @@ queue, so a visitor never lands on an empty one. They go through the normal inta
 name (`system-demo-samples`), so the timeline shows the reset made them. Each carries a note saying what to try.
 
 Milestone 15 (LIVE-12) adds a refusal (DV-020, booked through a travel agent), so the showcase covers an approval, a
-refusal, an AI reading, a not-found and the legacy workflow. The messages are copies of four synthetic requests from the dataset's development split (the text only; no label,
-expected outcome or generator detail comes with them). Their members and stays exist in the generated world the demo
+refusal, an AI reading, a not-found and the legacy workflow. The messages are copies of four synthetic requests
+from the dataset's development split (the text only; no label, expected outcome or generator detail comes with
+them). Their members and stays exist in the generated world the demo
 image carries. The not-found sample names nobody in that
 world. Every address is under `example.com`. `tests/test_demo_samples.py` checks, on the demo's live clock, that the
 posting sample ends in a posting of 14,840 points, that the not-found sample asks for the membership number, and that
