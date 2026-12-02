@@ -297,6 +297,7 @@ def test_offline_mode_says_so_and_never_contacts_the_demo(chromium: Any) -> None
     context, page, probes, _shown = run_page(chromium, waking, body)
     try:
         playwright_api.expect(page.locator("#wake-status")).to_have_text("The live demo is offline.")
+        playwright_api.expect(page.locator("main h1")).to_have_text("The live demo is offline")
         playwright_api.expect(page.locator("#wake-offline")).to_be_visible()
         page.wait_for_timeout(1_000)
         assert calls == [] and probes == []  # not one request to Cloud Run

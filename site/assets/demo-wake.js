@@ -55,6 +55,8 @@
   if (root.demoOffline !== undefined) {  // retired: say so, and never send a request to the demo
     var offline = document.getElementById("wake-offline");
     var waiting = document.getElementById("wake-status");
+    var heading = document.querySelector("main h1");
+    if (heading) { heading.textContent = "The live demo is offline"; }  // not "Waking…": nothing is starting
     if (waiting) { waiting.textContent = OFFLINE; }
     if (offline) { offline.hidden = false; }
     root.wakeState = "offline";
