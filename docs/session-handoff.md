@@ -1,5 +1,33 @@
 # Session handoff
 
+## Milestones 14-17: the demo's reliability, a guided demo, readiness checks, real AI off (2026-12-01/02)
+- **Plan and checks:** `docs/m14-m17-plan.md`, written before any code (PR #123). Full suites ran in CI only.
+- **Step 0 (read-only):** the November cap was used by the forgotten `cap-test` service (143,040 billable seconds,
+  about $10.87 at list price, kept up by the cap test's PowerShell keep-alive loop), not the demo (20,777 s, about
+  $0.42). The demo has woken normally since the monthly reset (9.2-13.7 s). `docs/demo-cost-review.md` section 0.
+- **M14 (PR #124; site PR #28, live):** the daily reset undoes the mock API's additions instead of reloading 13,922
+  rows (the first wake of 2026-12-01 took 89.8 s); idle exit `DEMO_IDLE_EXIT_MINUTES`, off by default; the wake page
+  keeps its button off until the demo answers, says "taking longer than usual" at 90 s, "please check back soon" when
+  paused, and has an offline mode for the end of the free trial. Cost, alert and budget commands: `docs/demo-cost-review.md`
+  sections 7-9.
+- **M15 (PR #125):** a refusal showcase case (DV-020), a 7-step guided tour in the public demo, and
+  `docs/VIDEO_SCRIPT.md` (152 s), tested against the app. **Miss, reported:** the kill switch and break-glass aren't
+  seeded as cases (no administrator in the public demo, SEC-18, ADR-0093); the tour explains them.
+- **M16 (PR #126):** a new `readiness.yml` workflow. The OWASP ZAP baseline found 0 FAIL, 6 WARN and 62 PASS, and its
+  planted bare server failed as it must. The load test had 0 errors in 1,552 requests, with read-page p95 of 73-190 ms
+  on a GitHub runner. The demo image now has an SBOM. `SECURITY.md` and `CHANGELOG.md` are new. Results are in
+  `docs/load-test-results.md`. The readiness job isn't a required check.
+- **M17 (PR #127):** "Try with real AI" on the showcase case, behind `DEMO_REAL_AI` (off). It has a $0.50 daily cap,
+  3 runs an hour and 10 a day per session, falls back to the mock at the cap, shows the cap on screen, and gives the
+  key to the worker only. No model was called. Owner steps: `docs/demo-real-ai.md`.
+- **Site:** wake page (PR #28) and the case study's "What's next" with a "Done since publishing" note (PR #30), both live.
+- **Planted bugs:** 21 of 21 caught: M14 7, M15 6, M17 6, and M16 2 (ZAP must fail a bare server in every run; the
+  load gate fails a result over its threshold).
+- **Waiting for the owner (each command in the docs above):** delete `cap-test`; build and deploy M14's image to a
+  no-traffic revision, check it, then move traffic; the log-based error alert and the email channel; the alerts-only
+  budget at 50% and 90%; upgrade the billing account before the trial ends (about 2027-02-14); turning real AI on.
+- **Spend:** $0.
+
 ## Stage 9: complete and published (2026-11-29)
 - **Live case study:** https://vamsialla.com/projects/loyalty-safe-ai-caching.html ("Safe AI caching, decided by
   measurement"), published with the owner's OK on 2026-11-29 (vamsialladev.github.io PR #20, merge `3a6b639`; PR #21,
@@ -9,8 +37,8 @@
   `noindex`) and this repository.
 - **The case study's Drills note** uses only Milestone 13b's merged numbers: all seven drills passed, RTO 5.5 s and
   9.2 s with 1.2 s and 1.4 s lost, on a GitHub runner with a small synthetic database (targets RTO 1 hour, RPO 24
-  hours), and the post-restore fix (ADR-0096). Its "What's next" lists BL-M13b-03 (malicious policy text, so SEC-21
-  can be verified) and BL-M13b-02 (a longer retry window for outages over 16 s).
+  hours), and the post-restore fix (ADR-0096). Its "What's next" was updated on 2026-12-02 (site PR #30): both
+  13b backlog items are done, and the list now names real AI (built, off), two security headers and a recorded walkthrough.
 - **Checked live (2026-11-29, after PR #21):** the page, card, wake page and preview image return 200; the card
   shows its three links, with no console errors on either page. Lighthouse 12, mobile, median of 5, on the live site
   after PR #20 (GitHub Actions run 46320103676): case study 100 / 100 / 100 / 100, Projects 100 / 100 / 100 / 100,
