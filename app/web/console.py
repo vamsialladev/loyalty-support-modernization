@@ -717,9 +717,9 @@ def install_console(
     @app.post("/cases/{case_id}/real-ai", response_model=None)
     def try_real_ai(s: DB, active: User, case_id: int, csrf: Csrf = "") -> Response:
         """AI-18: "Try with real AI" on a demo showcase case. Off (the default), this route doesn't exist."""
+        check_csrf(active, csrf)  # first, like every console POST (tests/test_security_authz.py)
         if not demo_real_ai.enabled(settings):
             raise HTTPException(status_code=404)
-        check_csrf(active, csrf)
         case = svc.get_case(s, active.identity, case_id)
         if not demo_real_ai.is_showcase(case):
             return back_to(case, "real_ai_not_showcase")
