@@ -33,7 +33,7 @@ import sys
 import tempfile
 import time
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -388,6 +388,32 @@ def supervise(
         reset()
 
 
+MODEL_KEY = "ANTHROPIC_API_KEY"
+
+
+def demo_real_ai_on(environ: Mapping[str, str]) -> bool:
+    return environ.get("DEMO_REAL_AI", "").strip().lower() == "true"
+
+
+def demo_ai_provider(environ: Mapping[str, str]) -> str:
+    """Mock, always, unless the owner turned on AI-18 with the Anthropic provider; the showcase door is then open,
+    and everything else still runs on the mock (`runtime_from_settings` keeps the public demo on it)."""
+    if demo_real_ai_on(environ) and environ.get("AI_PROVIDER", "").strip() == "anthropic":
+        return "anthropic"
+    return "mock"
+
+
+def child_environment(environ: Mapping[str, str]) -> dict[str, str]:
+    """Everything but the model key: the mock API and the web app never get it."""
+    return {k: v for k, v in environ.items() if k != MODEL_KEY}
+
+
+def worker_key(environ: Mapping[str, str]) -> dict[str, str]:
+    """The model key, for the worker only, and only with AI-18 on."""
+    key = environ.get(MODEL_KEY, "")
+    return {MODEL_KEY: key} if key and demo_real_ai_on(environ) and demo_ai_provider(environ) == "anthropic" else {}
+
+
 def stop_children(children: list[subprocess.Popen[bytes]]) -> None:
     for child in children:
         if child.poll() is None:
@@ -416,9 +442,9 @@ def main() -> int:
         urls = ready
         print("demo startup: already set up, so roles, migrations and grants are skipped")
     env = {
-        **os.environ,
+        **child_environment(os.environ),  # without the model key: only the worker gets it (AI-18)
         "PUBLIC_DEMO_MODE": "true",
-        "AI_PROVIDER": "mock",
+        "AI_PROVIDER": demo_ai_provider(os.environ),
         "FEATURE_LIVE_AI": "false",
         "MOCK_API_URL": f"http://127.0.0.1:{MOCK_PORT}",
         "MOCK_API_DATABASE_URL": urls["mock"],
@@ -437,6 +463,7 @@ def main() -> int:
         with phases("app role grants"):
             grant_app_role(urls["owner"])
     app_env = {**env, "DATABASE_URL": urls["app"]}
+    worker_env = {**app_env, **worker_key(os.environ)}  # the one process that may call a real model
     port = os.environ.get("PORT", "8010")
     first_start = [True]
 
@@ -453,7 +480,7 @@ def main() -> int:
         try:
             with phases("the mock API answers"):
                 wait_for(f"http://127.0.0.1:{MOCK_PORT}/healthz")
-            children.append(subprocess.Popen([py, "-m", "app.worker"], env=app_env))  # noqa: S603
+            children.append(subprocess.Popen([py, "-m", "app.worker"], env=worker_env))  # noqa: S603
             children.append(
                 subprocess.Popen(  # noqa: S603
                     [*UVICORN, "app.main:serve", "--host", "0.0.0.0", "--port", port],  # noqa: S104

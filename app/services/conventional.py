@@ -186,9 +186,12 @@ def group_cases(s: Session, case: Case) -> list[Case]:
     return list(s.scalars(select(Case).where(Case.group_ref == case.group_ref).order_by(Case.id)))
 
 
-def enqueue_investigation(s: Session, case: Case, who: Identity) -> Job:
-    """Queue an investigation of this case, with the longer retry budget a read-only job may have (ADR-0097)."""
-    payload = {"case_id": case.id, "user_id": who.user_id}
+def enqueue_investigation(s: Session, case: Case, who: Identity, *, real_ai: bool = False) -> Job:
+    """Queue an investigation of this case, with the longer retry budget a read-only job may have (ADR-0097).
+    `real_ai` asks the worker for the live model on a demo showcase case (AI-18); the worker decides."""
+    payload: dict[str, Any] = {"case_id": case.id, "user_id": who.user_id}
+    if real_ai:
+        payload["real_ai"] = True
     return jobs.enqueue(s, INVESTIGATE_JOB, payload, case_id=case.id, max_attempts=INVESTIGATE_MAX_ATTEMPTS)
 
 
@@ -246,7 +249,7 @@ def claim_text_for(s: Session, case: Case) -> ClaimText:
 # ---------- the investigation ----------
 
 
-def start_investigation(s: Session, who: Identity, case: Case) -> Job:
+def start_investigation(s: Session, who: Identity, case: Case, *, real_ai: bool = False) -> Job:
     """Queue the investigation for the worker. Starting it again while one is running does nothing new (API-02)."""
     require_case_worker(who)
     _require_arm_b(case)
@@ -267,8 +270,8 @@ def start_investigation(s: Session, who: Identity, case: Case) -> Job:
     except jobs.Busy:
         s.rollback()  # the case stays as it was; the person tries again later
         raise
-    job = enqueue_investigation(s, case, who)
-    record(s, case, who, "investigation_requested", job=job.id)
+    job = enqueue_investigation(s, case, who, real_ai=real_ai)
+    record(s, case, who, "investigation_requested", job=job.id, **({"real_ai": True} if real_ai else {}))
     s.commit()
     return job
 

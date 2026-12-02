@@ -2,6 +2,17 @@
 
 Kept current at every milestone. Each line says what is limited, why, and what would change it.
 
+## Added in Milestones 14-17 (2026-12-01 onward)
+- **Real AI's per-visitor limit is per demo session** (AI-18, `docs/demo-real-ai.md`). Visitors share the demo
+  accounts, so signing in again starts a new session and a new allowance. The shared $0.50 daily cap bounds the
+  money. A per-address limit would need Cloud Run's forwarded address from a trusted header.
+- **The idle exit (LIVE-08) and the fast reset's live timing (LIVE-07) aren't proven on Cloud Run** until the owner
+  deploys them to a no-traffic revision (`docs/demo-cost-review.md` section 7).
+- **The kill switch and break-glass have no showcase case** in the public demo, which has no administrator (SEC-18,
+  ADR-0093). The guided tour explains them instead.
+- **ZAP's baseline is passive and unauthenticated:** it scans the sign-in page and what the spider reaches, not the
+  signed-in console. Its six warnings are in `docs/load-test-results.md`.
+
 ## Added in Milestone 12 (2026-11-13 onward)
 - **The held-out labels are public** since the repository was made public on 2026-11-13 (`main` at `f76c1d6`;
   `docs/public-readiness.md`). The Milestone 10 results were run and frozen before, so they stand. **Any future
