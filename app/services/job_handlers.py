@@ -19,6 +19,7 @@ from app.persistence.models import AdjustmentRequestRow, Case, ExecutionAttempt,
 from app.ports.customer_systems import CustomerSystemError, CustomerSystems, RateLimited
 from app.services import assisted, conventional, jobs
 from app.services.cases import ARM_C, WorkflowError, read_time
+from app.services.demo_real_ai import RealAi
 from app.services.instrumentation import record
 from app.services.jobs import ClaimedJob, Defer, GiveUp, Retry
 from app.services.write_path import EXECUTE_JOB, RECONCILE_JOB, RecheckFailed, SharedWritePath, load_request
@@ -59,7 +60,10 @@ def _submissions(s: Session, row: AdjustmentRequestRow) -> int:
 
 
 def build_handlers(
-    write_path: SharedWritePath, systems_for: SystemsFor, ai_runtime: AiRuntime | None = None
+    write_path: SharedWritePath,
+    systems_for: SystemsFor,
+    ai_runtime: AiRuntime | None = None,
+    real_ai: RealAi | None = None,
 ) -> dict[str, Handler]:
     runtime = ai_runtime or assisted.mock_runtime()
 
@@ -135,7 +139,8 @@ def build_handlers(
         try:
             systems = systems_for(read_time(case))
             if case.arm == ARM_C:
-                assisted.run_investigation_job(s, case_id, _requester(s, job), systems, runtime)
+                chosen = real_ai.runtime_for(s, case) if real_ai and job.payload.get("real_ai") else runtime
+                assisted.run_investigation_job(s, case_id, _requester(s, job), systems, chosen)
             else:
                 conventional.run_investigation_job(s, case_id, systems)
         except RateLimited as exc:

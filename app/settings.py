@@ -43,6 +43,8 @@ class AppSettings:
     ai_provider: str = "mock"
     mock_model_fault: str = ""  # drills only (docs/drills.md D1, D6): the mock fails on purpose; ignored otherwise
     feature_live_ai: bool = False
+    demo_real_ai: bool = False  # AI-18: "Try with real AI" on the public demo's showcase cases; off by default
+    demo_real_ai_daily_usd: float = 0.50  # never above $0.50 (app/services/demo_real_ai.py)
     feature_prompt_cache: bool = False  # L3, ADR-0091: provider prompt caching, off by default
     feature_adjustment_execution: bool = True  # spec F.1, ADR-0081; production.env sets it false
     anthropic_model: str = ""
@@ -85,6 +87,8 @@ class AppSettings:
             ai_provider=os.environ.get("AI_PROVIDER", "mock").strip() or "mock",
             mock_model_fault=os.environ.get("MOCK_MODEL_FAULT", "").strip(),
             feature_live_ai=_flag("FEATURE_LIVE_AI"),
+            demo_real_ai=_flag("DEMO_REAL_AI"),
+            demo_real_ai_daily_usd=_number("DEMO_REAL_AI_DAILY_USD", 0.50),
             feature_prompt_cache=_flag("FEATURE_PROMPT_CACHE"),
             feature_adjustment_execution=_flag_on("FEATURE_ADJUSTMENT_EXECUTION"),
             anthropic_model=os.environ.get("ANTHROPIC_MODEL", "").strip(),

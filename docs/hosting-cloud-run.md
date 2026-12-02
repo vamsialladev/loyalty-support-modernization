@@ -276,7 +276,8 @@ gcloud run deploy loyalty-demo `
 - **`--no-cpu-throttling` is instance-based billing**, the owner's choice. `--min-instances 0 --max-instances 1` keep
   it to at most one instance, which stops after 15 idle minutes.
 - **Money:** `AI_PROVIDER=mock` and `FEATURE_LIVE_AI=false` are set, and the code forces mock whenever
-  `PUBLIC_DEMO_MODE` is on. No model API key exists anywhere in this project. **Never add one.**
+  `PUBLIC_DEMO_MODE` is on. No model API key exists anywhere in this project. **Never add one,** except through AI-18's steps in
+  `docs/demo-real-ai.md`, which need the owner's yes (Milestone 17: built, off).
 - **The startup probe** allows 300 seconds (150 × 2 s, within the 600-second limit). That covers the first start's
   migrations and the world's load. It checks every 2 s (the owner, 2026-11-27): with 10 s, an app ready at about 15 s
   waited for the third check, at about 20 s (verification log M12 row 46). It still asks the app's own `/healthz`, so

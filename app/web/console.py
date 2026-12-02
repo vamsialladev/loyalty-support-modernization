@@ -53,6 +53,7 @@ from app.services import (
     assisted,
     conventional,
     demo,
+    demo_real_ai,
     jobs,
     kill_switch,
     metrics,
@@ -84,6 +85,10 @@ CSP = (
 DONE_MESSAGES = {
     "created": "Case created.",
     "investigating": "Investigation queued. This page updates by itself when the result is in.",
+    "real_ai_started": "Queued with real AI. This page updates by itself when the result is in.",
+    "real_ai_cap": "Today's real-AI budget is used up, so this one runs on the mock. Try again tomorrow.",
+    "real_ai_limited": "You've had your real-AI runs for now (3 an hour, 10 a day). The mock still works.",
+    "real_ai_not_showcase": "Real AI is only for the demo's sample cases.",
     "asked": "Question sent to the member. The case is waiting for their reply.",
     "more_stays": "Question about the other stays sent. The case keeps moving.",
     "supplied": "Answer stored. Investigating again.",
@@ -658,6 +663,11 @@ def install_console(
             other_member_text=OTHER_MEMBER_TEXT,
             attachments=conventional.attachments_of(s, case),
             ai_run=latest_run(s, case) if case.arm == svc.ARM_C else None,
+            real_ai=(  # AI-18: only when the owner has turned it on, and only on a showcase case
+                demo_real_ai.status(s, settings)
+                if demo_real_ai.enabled(settings) and demo_real_ai.is_showcase(case)
+                else None
+            ),
             live_run=getattr(request.app.state, "ag_ui", False),  # set only when FEATURE_AG_UI mounts the endpoint
         )
 
@@ -703,6 +713,22 @@ def install_console(
         case = svc.get_case(s, active.identity, case_id)
         conventional.start_investigation(s, active.identity, case)
         return back_to(case, "investigating")
+
+    @app.post("/cases/{case_id}/real-ai", response_model=None)
+    def try_real_ai(s: DB, active: User, case_id: int, csrf: Csrf = "") -> Response:
+        """AI-18: "Try with real AI" on a demo showcase case. Off (the default), this route doesn't exist."""
+        check_csrf(active, csrf)  # first, like every console POST (tests/test_security_authz.py)
+        if not demo_real_ai.enabled(settings):
+            raise HTTPException(status_code=404)
+        case = svc.get_case(s, active.identity, case_id)
+        if not demo_real_ai.is_showcase(case):
+            return back_to(case, "real_ai_not_showcase")
+        try:
+            real = demo_real_ai.use_real_ai(s, settings, case, demo_real_ai.visitor_key(active.csrf_token))
+        except demo_real_ai.VisitorLimited:
+            return back_to(case, "real_ai_limited")
+        conventional.start_investigation(s, active.identity, case, real_ai=real)
+        return back_to(case, "real_ai_started" if real else "real_ai_cap")
 
     @app.post("/cases/{case_id}/cancel-investigation", response_model=None)
     def cancel_investigation(s: DB, active: User, case_id: int, csrf: Csrf = "") -> Response:

@@ -198,7 +198,11 @@ def build_handlers(settings: Any) -> tuple[dict[str, Handler], Sweep | None]:
         secret_key=settings.secret_key or None,
         execution_enabled=getattr(settings, "feature_adjustment_execution", True),
     )
-    handlers = write_path_handlers(write_path, mock_systems_factory(settings), runtime_from_settings(settings))
+    from app.services.demo_real_ai import worker_real_ai  # AI-18: None unless the owner turns it on
+
+    handlers = write_path_handlers(
+        write_path, mock_systems_factory(settings), runtime_from_settings(settings), worker_real_ai(settings)
+    )
 
     def sweep(s: Any) -> Any:
         retention_sweep(s, settings.customer_id)
