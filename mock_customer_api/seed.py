@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import insert
+from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from mock_customer_api import db
@@ -57,6 +57,40 @@ def seed(factory: sessionmaker[Session], seed_dir: Path, *, reset: bool = False)
                 s.execute(insert(table), rows[start : start + CHUNK])
         s.commit()
         return counts(s)
+
+
+ADDED_ONLY = (db.Adjustment, db.IdempotencyRecord, db.Ticket)  # the seed loads none of these; the API only adds them
+
+
+def seed_counts(seed_dir: Path) -> dict[str, int]:
+    """Rows per table that `seed` would load, without parsing them: one non-empty line per row."""
+    expected = {table.__tablename__: 0 for table in ADDED_ONLY}
+    for table, name in FILES.items():
+        lines = (seed_dir / name).read_text(encoding="utf-8").splitlines()
+        expected[table.__tablename__] = sum(1 for line in lines if line.strip())
+    return expected
+
+
+def undo_additions(factory: sessionmaker[Session], seed_dir: Path) -> dict[str, int] | None:
+    """The demo's fast daily reset (LIVE-07): remove what the API added since the seed, instead of reloading the world.
+
+    The API only ever adds rows: an adjustment writes one adjustment, one ledger entry and one idempotency record, and a
+    ticket is one row. Nothing it does changes or removes a seeded row. So deleting the adjustments, their ledger
+    entries, the idempotency records and the tickets restores the seeded world. If the counts then differ from the
+    seed's in any table, something else changed it: nothing is committed, and None tells the caller to reload in full.
+    """
+    expected = seed_counts(seed_dir)
+    with factory() as s:
+        added = select(db.Adjustment.ledger_entry_id)
+        s.execute(delete(db.LedgerEntry).where(db.LedgerEntry.entry_id.in_(added)))
+        for table in ADDED_ONLY:
+            s.execute(delete(table))
+        now = counts(s)
+        if now != expected:
+            s.rollback()
+            return None
+        s.commit()
+        return now
 
 
 def cleanup(factory: sessionmaker[Session]) -> dict[str, int]:

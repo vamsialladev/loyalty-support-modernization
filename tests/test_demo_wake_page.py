@@ -28,7 +28,7 @@ SCRIPT = (ROOT / "site" / "assets" / "demo-wake.js").read_text(encoding="utf-8")
 DEMO = "https://loyalty-demo-1023835827965.us-east5.run.app"
 PROBE = f"{DEMO}/static/console.css"
 SITE = "https://vamsialla.test"
-PAUSED = "The demo is paused (monthly budget reached), please check back later."  # the owner's words, 2026-11-30
+PAUSED = "The demo is paused (monthly budget reached), please check back soon."  # the owner's words, 2026-12-01
 # What Google's front end sent during the cold start the owner hit (2026-11-29), as HTML with a 503.
 NOT_AVAILABLE_YET = (
     "<html><head><title>Error 503 (Server Error)!!1</title></head><body><h1>Error: Server Error</h1>"
@@ -99,6 +99,19 @@ def test_no_nav_item_is_marked_current() -> None:
     first copy, taken from now.html, still marked Now as current and failed that check (verification log M12 row 46)."""
     assert 'aria-current="page"' not in PAGE
     assert 'class="more current"' not in PAGE
+
+
+def disabled(page: Any) -> bool:
+    link = page.locator("#wake-link")
+    return link.get_attribute("href") is None and link.get_attribute("aria-disabled") == "true"
+
+
+def test_the_waits_are_the_owners_90_s_note_and_a_5_minute_last_resort() -> None:
+    """LIVE-09 (owner, 2026-12-01): "taking longer than usual" after 90 s, not 120 s."""
+    assert "Number(root.wakeSlowMs || 90000)" in SCRIPT
+    assert "Number(root.wakeGiveUpMs || 300000)" in SCRIPT
+    assert '<p id="wake-slow" class="small" hidden>This is taking longer than usual.' in PAGE
+    assert 'id="wake-offline"' in PAGE and 'href="projects/loyalty-safe-ai-caching.html"' in PAGE
 
 
 def fast(retry_ms: int, slow_ms: int) -> str:
@@ -198,7 +211,7 @@ def test_a_demo_that_stays_unavailable_keeps_the_visitor_here(chromium: Any) -> 
         page.wait_for_timeout(1_000)
         assert len(probes) == 5  # five quick refusals in a row, then it stopped: no waiting forever
         assert shown == [f"200 {SITE}/loyalty-demo.html"]  # it never sent the visitor anywhere
-        assert page.locator("#wake-link").get_attribute("href") == f"{DEMO}/login"
+        assert disabled(page)  # LIVE-09: nothing to open while paused, so the button stays off
         in_flight = page.evaluate(f"document.querySelectorAll('link[href^=\"{PROBE}\"]').length")
         assert in_flight == 0  # each probe is removed when it settles; none piles up or styles the page
     finally:
@@ -223,5 +236,89 @@ def test_slow_refusals_are_a_cold_start_not_a_pause(chromium: Any) -> None:  # n
     try:
         page.wait_for_url(f"{DEMO}/login", timeout=30_000)
         assert len(probes) == 7 and shown == [f"200 {SITE}/loyalty-demo.html", f"200 {DEMO}/login"]
+    finally:
+        context.close()
+
+
+@pytest.mark.browser
+def test_the_button_stays_off_until_the_demo_answers(chromium: Any) -> None:  # noqa: F811
+    """LIVE-09: while Google answers "not available yet", "Open the demo now" can't be followed, so nobody reaches
+    that page by hand either."""
+    states: list[bool] = []
+
+    def waking(route: Any, n: int) -> bool:
+        if n <= 4:
+            route.fulfill(status=503, content_type="text/html; charset=UTF-8", body=NOT_AVAILABLE_YET)
+            return True
+        return False
+
+    context, page, _probes, shown = run_page(chromium, waking, fast(300, 60_000))
+    try:
+        playwright_api.expect(page.locator("#wake-link")).to_have_attribute("aria-disabled", "true")
+        states.append(disabled(page))
+        page.locator("#wake-link").click(force=True)  # a click on the disabled button goes nowhere
+        page.wait_for_timeout(200)
+        states.append(disabled(page))
+        page.wait_for_url(f"{DEMO}/login", timeout=20_000)
+        assert states == [True, True]
+        assert shown == [f"200 {SITE}/loyalty-demo.html", f"200 {DEMO}/login"]
+    finally:
+        context.close()
+
+
+@pytest.mark.browser
+def test_a_slow_wake_says_so_and_keeps_trying(chromium: Any) -> None:  # noqa: F811
+    def waking(route: Any, n: int) -> bool:
+        if n <= 6:
+            route.fulfill(status=503, content_type="text/html; charset=UTF-8", body=NOT_AVAILABLE_YET)
+            return True
+        return False
+
+    body = fast(150, 700).replace('<html lang="en" ', '<html lang="en" data-wake-fast-ms="0" ')  # never "paused"
+    context, page, _probes, _shown = run_page(chromium, waking, body)
+    try:
+        playwright_api.expect(page.locator("#wake-slow")).to_be_visible(timeout=5_000)
+        playwright_api.expect(page.locator("#wake-slow")).to_contain_text("This is taking longer than usual")
+        page.wait_for_url(f"{DEMO}/login", timeout=20_000)  # the note didn't stop it
+    finally:
+        context.close()
+
+
+@pytest.mark.browser
+def test_offline_mode_says_so_and_never_contacts_the_demo(chromium: Any) -> None:  # noqa: F811
+    """LIVE-09 (d), LIVE-11: for the end of the free trial, one attribute retires the demo gracefully."""
+    calls: list[int] = []
+
+    def waking(route: Any, n: int) -> bool:
+        calls.append(n)
+        return False
+
+    body = fast(100, 60_000).replace('<html lang="en" ', '<html lang="en" data-demo-offline ')
+    context, page, probes, _shown = run_page(chromium, waking, body)
+    try:
+        playwright_api.expect(page.locator("#wake-status")).to_have_text("The live demo is offline.")
+        playwright_api.expect(page.locator("#wake-offline")).to_be_visible()
+        page.wait_for_timeout(1_000)
+        assert calls == [] and probes == []  # not one request to Cloud Run
+        assert disabled(page) and page.evaluate("document.documentElement.dataset.wakeState") == "offline"
+    finally:
+        context.close()
+
+
+@pytest.mark.browser
+def test_after_the_give_up_time_the_button_comes_back_as_a_last_resort(chromium: Any) -> None:  # noqa: F811
+    def waking(route: Any, n: int) -> bool:
+        route.fulfill(status=503, content_type="text/html; charset=UTF-8", body=NOT_AVAILABLE_YET)
+        return True
+
+    body = fast(100, 60_000).replace(
+        '<html lang="en" ', '<html lang="en" data-wake-fast-ms="0" data-wake-give-up-ms="1500" '
+    )
+    context, page, _probes, shown = run_page(chromium, waking, body)
+    try:
+        playwright_api.expect(page.locator("#wake-link")).to_have_text("Try opening the demo anyway", timeout=10_000)
+        assert page.locator("#wake-link").get_attribute("href") == f"{DEMO}/login"
+        assert page.locator("#wake-link").get_attribute("aria-disabled") is None
+        assert shown == [f"200 {SITE}/loyalty-demo.html"]  # it still didn't send the visitor anywhere by itself
     finally:
         context.close()

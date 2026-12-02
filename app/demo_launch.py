@@ -8,9 +8,11 @@ project's owner connection string, which the owner puts in Google's Secret Manag
 1. makes the three roles (`loyalty_owner`, `loyalty_app`, `mock_api`) and the two databases, if missing, with
    passwords derived from `APP_SECRET_KEY` (so nothing else needs storing, and changing the key rotates them);
 2. runs both databases' migrations, then the app role's grants, including append-only audit (ADR-0058);
-3. once a day, empties the demo's cases (`app.services.demo.reset`, as the owner), then loads the synthetic world,
-   the demo accounts (agent and supervisor only) and a few sample cases (`app/services/demo_samples.py`);
-4. starts the mock API, the worker and the app, and stops them all if any one of them stops.
+3. once a day, empties the demo's cases (`app.services.demo.reset`, as the owner), then restores the synthetic world
+   by undoing the mock API's additions (a full reload only as the fallback; LIVE-07), the demo accounts (agent and
+   supervisor only) and a few sample cases (`app/services/demo_samples.py`);
+4. starts the mock API, the worker and the app, and stops them all if any one of them stops, or, with
+   `DEMO_IDLE_EXIT_MINUTES` set, after that many minutes with no request and no job (LIVE-08).
 
 While it runs, it checks every hour whether a reset is due. An idle instance usually stops within 15 minutes and
 resets on its next start, but one kept busy for a day would otherwise never reset. When one is due, it stops the
@@ -28,6 +30,7 @@ import hmac
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from collections.abc import Callable, Iterator
@@ -35,6 +38,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from sqlalchemy import create_engine, text
@@ -260,24 +264,87 @@ def reset_due(owner_url: str) -> bool:
     return last is None or str(last) < (datetime.now(UTC) - RESET_EVERY).strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def daily_reset(urls: dict[str, str], seed_dir: str) -> None:
-    """Empty the demo's cases (as the owner) and reload the synthetic world straight into the mock database, before
-    the mock API starts: its control endpoints stay off in public demo mode (TD-11)."""
+def daily_reset(urls: dict[str, str], seed_dir: str, phases: Phases | None = None) -> str:
+    """Empty the demo's cases (as the owner) and restore the synthetic world in the mock database, before the mock API
+    starts: its control endpoints stay off in public demo mode (TD-11).
+
+    The world is restored by undoing the API's additions (LIVE-07): on 2026-12-01 the full reload of 13,922 rows took
+    most of a 75.4 s reset, and the start of 89.8 s made Cloud Run turn two visitors away. The full reload stays as the
+    fallback whenever the undo can't account for every row. Returns how the world was restored: "undone" or
+    "reloaded"."""
 
     from app.persistence.database import make_engine, make_sessions
     from app.services import demo, jobs
     from app.services.instrumentation import record_system
     from mock_customer_api import db as mock_db
-    from mock_customer_api.seed import seed as seed_mock
 
-    with make_sessions(make_engine(urls["owner"]))() as s:
+    timed = phases or Phases()
+    with timed("reset: the demo's cases"), make_sessions(make_engine(urls["owner"]))() as s:
         removed = demo.reset(s)
         record_system(s, jobs.SYSTEM, "demo_reset", removed=removed)
         s.commit()
-    counts = seed_mock(mock_db.make_sessions(mock_db.make_engine(urls["mock"])), Path(seed_dir), reset=True)
-    print(
-        "demo reset: removed " + str(removed) + " cases; mock world " + ", ".join(f"{k} {v}" for k, v in counts.items())
-    )
+    how, counts = restore_mock_world(mock_db.make_sessions(mock_db.make_engine(urls["mock"])), Path(seed_dir), timed)
+    print(f"demo reset: removed {removed} cases; mock world {how}: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    return how
+
+
+def restore_mock_world(factory: Any, seed_dir: Path, timed: Phases) -> tuple[str, dict[str, int]]:
+    """Undo the API's additions; reload in full only when the undo can't account for every row (LIVE-07)."""
+    from mock_customer_api.seed import seed as seed_mock
+    from mock_customer_api.seed import undo_additions
+
+    with timed("reset: undo the mock world's additions"):
+        counts = undo_additions(factory, seed_dir)
+    if counts is not None:
+        return "undone", counts
+    with timed("reset: full reload of the mock world"):
+        return "reloaded", seed_mock(factory, seed_dir, reset=True)
+
+
+class IdleWatch:
+    """LIVE-08, off unless `DEMO_IDLE_EXIT_MINUTES` is set: True once nobody has used the demo for that long.
+
+    Instance-based billing charges every second the instance is up, and Cloud Run keeps an idle one for up to 15
+    minutes. Stopping after a few quiet minutes cuts that idle time; the next visitor starts a fresh instance, as after
+    any quiet spell. Quiet means no request since the processes started or since the last one (the app touches
+    `DEMO_ACTIVITY_FILE` on each request but `/healthz`), and no job queued or running: an investigation in progress
+    keeps the demo up even with nobody watching."""
+
+    def __init__(
+        self,
+        minutes: float,
+        last_request: Callable[[], float | None],
+        busy: Callable[[], bool],
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.seconds, self.last_request, self.busy, self.clock = minutes * 60, last_request, busy, clock
+        self.started = clock()
+
+    def restart(self) -> None:
+        self.started = self.clock()
+
+    def __call__(self) -> bool:
+        quiet_since = max(self.started, self.last_request() or 0.0)
+        if self.clock() - quiet_since < self.seconds:
+            return False
+        return not self.busy()
+
+
+def file_time(path: Path) -> float | None:
+    try:
+        return path.stat().st_mtime
+    except FileNotFoundError:
+        return None
+
+
+def jobs_in_flight(owner_url: str) -> bool:
+    engine = create_engine(owner_url)
+    try:
+        with engine.connect() as conn:
+            n = conn.execute(text("SELECT count(*) FROM jobs WHERE status IN ('queued', 'running')")).scalar()
+    finally:
+        engine.dispose()
+    return bool(n)
 
 
 def supervise(
@@ -287,17 +354,28 @@ def supervise(
     reset: Callable[[], None],
     *,
     check_seconds: float = RESET_CHECK_SECONDS,
+    idle: IdleWatch | None = None,
+    idle_check_seconds: float = 30.0,
     poll_seconds: float = 2.0,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
 ) -> int:
-    """Run the processes; reset in place when a reset falls due; return 1 when one of them stops by itself."""
+    """Run the processes; reset in place when a reset falls due; return 1 when one of them stops by itself, and 0
+    when `idle` says nobody has used the demo for its quiet minutes (LIVE-08)."""
     while True:
         children = start()
         next_check = clock() + check_seconds
+        next_idle = clock() + idle_check_seconds
+        if idle is not None:
+            idle.restart()
         try:
             while all(child.poll() is None for child in children):
                 sleep(poll_seconds)
+                if idle is not None and clock() >= next_idle:
+                    next_idle = clock() + idle_check_seconds
+                    if idle():
+                        print(f"demo idle exit: no request and no job for {idle.seconds / 60:g} minutes, so it stops")
+                        return 0
                 if clock() >= next_check:
                     next_check = clock() + check_seconds
                     if is_due():
@@ -348,6 +426,7 @@ def main() -> int:
         "MOCK_API_SEED_DIR": os.environ["MOCK_API_SEED_DIR"],  # set by the image (Dockerfile.demo), not by the app
         "DEMO_USER_PASSWORD": role_password(secret, "demo-accounts"),  # no one types it: visitors use the buttons
         "LOG_FORMAT": "json",
+        "DEMO_ACTIVITY_FILE": str(Path(tempfile.gettempdir()) / "demo-last-request"),  # LIVE-08's request clock
     }
     py = sys.executable
     if ready is None:
@@ -362,7 +441,7 @@ def main() -> int:
     first_start = [True]
 
     def reset() -> None:
-        daily_reset(urls, env["MOCK_API_SEED_DIR"])
+        daily_reset(urls, env["MOCK_API_SEED_DIR"], phases)
         run([py, *SEED_ARGS], app_env)  # accounts (no admin), policies, sample cases
 
     def start() -> list[subprocess.Popen[bytes]]:
@@ -397,7 +476,13 @@ def main() -> int:
         with phases("daily reset and sample cases"):
             reset()
     check = float(os.environ.get("DEMO_RESET_CHECK_SECONDS", RESET_CHECK_SECONDS))  # shorter only to test the path
-    return supervise(start, stop_children, lambda: reset_due(urls["owner"]), reset, check_seconds=check)
+    idle = None
+    minutes = float(os.environ.get("DEMO_IDLE_EXIT_MINUTES", "0") or 0)
+    if minutes > 0:
+        activity = Path(app_env["DEMO_ACTIVITY_FILE"])
+        idle = IdleWatch(minutes, lambda: file_time(activity), lambda: jobs_in_flight(urls["owner"]))
+        print(f"demo startup: idle exit after {minutes:g} quiet minutes")
+    return supervise(start, stop_children, lambda: reset_due(urls["owner"]), reset, check_seconds=check, idle=idle)
 
 
 if __name__ == "__main__":
