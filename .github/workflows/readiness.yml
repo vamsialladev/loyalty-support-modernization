@@ -1,0 +1,95 @@
+# Milestone 16 (SEC-25, OPS-07): production-readiness checks on a throwaway Compose stack, never the live demo.
+# - OWASP ZAP baseline (passive scan): fails on any rule marked FAIL in security/zap/rules.tsv. First it scans a
+#   bare server with no security headers and must find them missing, so a scanner that can't fail fails the job.
+# - A small load test (scripts/load_test.py) with thresholds fixed in docs/m14-m17-plan.md, gated by
+#   scripts/load_gate.py: 0% errors, p95 under 1,000 ms for each read page.
+# Mock customer API, mock AI, synthetic data, a GitHub runner: not production capacity. No secret is used; the env
+# file is generated for the run and thrown away.
+name: Readiness
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readiness-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+
+jobs:
+  readiness:
+    name: ZAP baseline and load test (throwaway stack)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.13.5"
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Synthetic seed data and a throwaway env file (lifted per-user rate limit, as the local load test does)
+        shell: pwsh
+        run: |
+          uv run python -m seed_data.generator generate
+          ./scripts/update-local-env.ps1 -Path .env.ci
+          Add-Content -Path .env.ci -Encoding ascii -Value "MOCK_API_SIM_CLOCK=true`nRATE_LIMIT_PER_MINUTE=100000"
+      - name: Start the stack and seed the demo accounts
+        run: |
+          docker compose -p ready --env-file .env.ci up --build -d --wait
+          docker compose -p ready --env-file .env.ci exec -T app python -m app.seed --dataset demo
+          curl --fail --silent --show-error http://127.0.0.1:8010/readyz
+      - name: ZAP must be able to fail (a bare server with no security headers)
+        run: |
+          mkdir -p zap/bare && echo '<html><body><a href="/">home</a></body></html>' > zap/bare/index.html
+          python3 -m http.server 8099 --bind 127.0.0.1 --directory zap/bare > /dev/null 2>&1 &
+          sleep 1
+          set +e
+          docker run --rm --network host -u root -v "$PWD/zap:/zap/wrk:rw" -v "$PWD/security/zap:/zap/rules:ro" \
+            "$ZAP_IMAGE" zap-baseline.py -t http://127.0.0.1:8099/ -c /zap/rules/rules.tsv -I -m 1 \
+            -J bare-report.json > zap/bare-output.txt 2>&1
+          code=$?
+          set -e
+          tail -n 20 zap/bare-output.txt
+          if [ "$code" -ne 1 ]; then echo "ZAP didn't fail a server with no security headers (exit $code)"; exit 1; fi
+          echo "planted check: ZAP failed the bare server, as it must"
+      - name: ZAP baseline against the app (fails on any FAIL rule)
+        run: |
+          docker run --rm --network host -u root -v "$PWD/zap:/zap/wrk:rw" -v "$PWD/security/zap:/zap/rules:ro" \
+            "$ZAP_IMAGE" zap-baseline.py -t http://127.0.0.1:8010/login -c /zap/rules/rules.tsv -I -m 2 \
+            -r zap-report.html -J zap-report.json -w zap-report.md 2>&1 | tee zap/app-output.txt
+      - name: Load test (4 agents, 1 supervisor, 60 s) and its gate
+        run: |
+          value() { grep -E "^$1=" .env.ci | head -n 1 | cut -d= -f2-; }  # throwaway values, never printed
+          export LOAD_APP_URL=http://127.0.0.1:8010
+          export LOAD_DEMO_PASSWORD="$(value DEMO_USER_PASSWORD)"
+          export LOAD_DATABASE_URL="postgresql+psycopg://loyalty_app:$(value APP_DB_PASSWORD)@127.0.0.1:5432/loyalty"
+          uv run python scripts/load_test.py --stages ci:4:1:60
+          samples=$(ls performance/reports/*-local-samples.csv | tail -n 1)
+          uv run python scripts/load_gate.py "$samples" --summary performance/reports/gate.md
+          cat performance/reports/gate.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: readiness-${{ github.run_id }}
+          path: |
+            zap/*.html
+            zap/*.json
+            zap/*.md
+            zap/*-output.txt
+            performance/reports/
+          if-no-files-found: warn
+      - name: Logs if it failed (scrubbed JSON)
+        if: failure()
+        run: docker compose -p ready --env-file .env.ci logs --tail 100
+      - if: always()
+        run: docker compose -p ready --env-file .env.ci down -v
