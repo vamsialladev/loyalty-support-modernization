@@ -3,7 +3,14 @@
 Every check run, with the command, date and result. Newest milestone first. Results are copied from real runs;
 nothing here is predicted.
 
-## Milestone 13b (started 2026-11-27)
+## Milestones 14-17 (started 2026-12-01)
+
+All work by Claude Code (Opus 5.5). Acceptance checks pre-registered in `docs/m14-m17-plan.md` before any code. Full
+suites run in GitHub Actions only. Nothing on Cloud Run, billing, the caps or secrets is changed without the owner.
+
+| # | Check | Command | Result |
+|---|---|---|---|
+| 1 | **Step 0: why the demo was down** (2026-12-01/02 UTC, read-only) | `gcloud run services describe/list`, `gcloud logging read` on both services, `gcloud billing projects describe`, `scripts/demo_billable_time.ps1` | **Cause:** the forgotten `cap-test` service (4 vCPU, 2 GiB, CPU always on) billed **143,040 s** in November, about $10.87 at list price, kept up by the cap test's PowerShell keep-alive loop (1,457 requests, 2026-11-16 to 11-28, all `WindowsPowerShell`). The demo billed 20,777 s, about $0.42. Cap enforced 2026-11-28 00:48 UTC; "billing is disabled" 500s until the monthly reset. Billing enabled again; since 2026-12-01 13:27 UTC five wakes of 9.2-13.7 s, `/login` and demo sign-in 200. **Also:** the first wake of 2026-12-01 ran the daily reset in the start (75.4 s, total 89.8 s), and Cloud Run turned two requests away with 429. Nothing changed. |
 
 All work by Claude Code (Opus 5.5). Drills run in GitHub Actions (`.github/workflows/drills.yml`) on a throwaway
 Compose stack per run, never on the owner's laptop and never against the live demo, Cloud Run or Neon. Mock AI and

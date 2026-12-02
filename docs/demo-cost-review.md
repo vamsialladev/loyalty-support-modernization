@@ -4,6 +4,28 @@ Owner's brief, 2026-11-30: the Cloud Run logs say "billing is disabled", and the
 cap was reached in November. Investigate read-only, then propose. **Nothing here has been changed or deployed.** The
 commands in section 3 only read. Section 5's commands change things, and each needs the owner's approval.
 
+## 0. Answered, 2026-12-01: the cap test kept running
+Read-only, from Cloud Monitoring's "billable instance time" (`scripts/demo_billable_time.ps1`, November 2026):
+
+| Service | Billable time in November | List price per second | About |
+|---|---|---|---|
+| `cap-test` (4 vCPU, 2 GiB, CPU always on) | **143,040 s (39.7 h)** | $0.000076 | **$10.87** |
+| `loyalty-demo` (1 vCPU, 1 GiB, CPU always on) | 20,777 s (5.8 h) | $0.000020 | $0.42 |
+
+- **The cap test was never deleted, and its keep-alive loop kept running.** Its request log holds 1,457 requests from
+  2026-11-16 to 2026-11-28, every one from a `WindowsPowerShell` user agent, about every 5 minutes while the laptop
+  was awake: the loop from hosting guide §5.3. Each request kept a 4 vCPU instance up. So section 5.2 below was
+  wrong: deleting `cap-test` isn't tidiness, it's the fix.
+- The cap was enforced on 2026-11-28 at 00:48 UTC; from then until the monthly reset on 2026-12-01, Cloud Run answered
+  "The request failed because billing is disabled for this project" (HTTP 500). The demo has woken normally since
+  2026-12-01 13:27 UTC.
+- **The demo itself used about 4% of the cap.** At November's traffic, today's settings cost about $0.42 a month at
+  list price, and $0 on the bill (inside the 240,000 free vCPU-seconds).
+- The fix waits for the owner (it deletes a service):
+  ```powershell
+  gcloud run services delete cap-test --project PROJECT_ID --region us-east5
+  ```
+
 ## 1. What can and can't have used the $10
 - **Only Cloud Run counts.** The spend cap budget covers Cloud Run alone (`docs/hosting-cloud-run.md` §1). Artifact
   Registry, Logging, Secret Manager and Scheduler can't move it; they would show in the $5 alerts-only budget. So
@@ -78,8 +100,8 @@ A "visit" here is a start of about 11 s (revision 00006, measured), 5 minutes of
 ## 5. Proposed, cheapest first that keeps the system honest (each needs the owner's approval)
 1. **Now, $0, no Cloud Run change:** the site's link checker no longer fetches the demo (`--exclude` for the `run.app`
    URL in vamsialla.com's `site-checks.yml`, in the same pull request as the wake page's "paused" message).
-2. **If section 3 shows the cap test still exists,** delete it. It's idle at min-instances 0, so this is tidiness,
-   not money:
+2. **Delete the cap test.** (Written before section 0's data, this said "tidiness, not money". It was the money: its
+   keep-alive loop kept it up for 39.7 hours.)
    ```powershell
    gcloud run services delete cap-test --project PROJECT_ID --region us-east5
    ```
@@ -104,6 +126,73 @@ price).
 ## 6. The wake page while the demo is paused
 When billing is disabled, Google refuses every request at once, without starting an instance. A cold start holds the
 first request until the instance is ready (10-21 s measured). The wake page now uses that difference: **5 quick
-refusals in a row, about 15 s, and it says "The demo is paused (monthly budget reached), please check back later."
-and stops** (`site/assets/demo-wake.js`). It can't read Google's reply, so it infers "paused" from the timing; a
-visitor whose own network blocks the demo would see the same message.
+refusals in a row, about 15 s, and it says "The demo is paused (monthly budget reached), please check back soon."
+and stops** (`site/assets/demo-wake.js`; "later" became "soon" in Milestone 14). It can't read Google's reply, so it
+infers "paused" from the timing; a visitor whose own network blocks the demo would see the same message.
+
+Milestone 14 (LIVE-09) adds: "Open the demo now" stays disabled until the demo itself answers; at 90 s the page says
+it's taking longer than usual (the first wake of the day took 89.8 s on 2026-12-01, before LIVE-07's fix); and an
+offline mode (section 9) that never contacts the demo.
+
+## 7. Recommended setup for December on (Milestone 14; each step needs the owner's approval)
+**Recommended: today's settings plus Milestone 14's code,** not request-based billing. Request-based billing would
+starve the worker between requests (section 4, B). The measured wake is 9.2-13.7 s, under the 20 s target.
+
+| Setup | Billed per visit (5 minutes of use) | 100 visits a month, list price | On the bill |
+|---|---|---|---|
+| Today, without the cap test | about 1,210 s | about $2.42 | $0 (inside the free tier) |
+| **Recommended: + idle exit after 2 minutes (LIVE-08)** | about 430 s | **about $0.86** | $0 |
+| November as measured (the demo alone, about 20 wakes) | 20,777 s in the month | $0.42 | $0 |
+
+The deploy, after the cap test is deleted and Milestone 14 is merged. `NEW_SHA` is the merged commit's image, built
+and pushed as in hosting guide §5.6. First a revision that takes no traffic, then a check, then the traffic:
+```powershell
+gcloud run deploy loyalty-demo --project PROJECT_ID --region us-east5 --image "us-east5-docker.pkg.dev/PROJECT_ID/demo/loyalty-demo:NEW_SHA" --no-traffic --tag m14-check --no-cpu-throttling --min-instances 0 --max-instances 1 --cpu 1 --memory 1Gi --concurrency 40 --timeout 300 --port 8080 --allow-unauthenticated --service-account "loyalty-demo-run@PROJECT_ID.iam.gserviceaccount.com" --set-secrets "DEMO_DATABASE_URL=demo-database-url:latest,APP_SECRET_KEY=app-secret-key:latest" --set-env-vars "PUBLIC_DEMO_MODE=true,AI_PROVIDER=mock,FEATURE_LIVE_AI=false,DEMO_MAX_CASES_PER_DAY=300,RATE_LIMIT_PER_MINUTE=120,APP_PROFILE=portfolio,LOG_LEVEL=INFO,DEMO_IDLE_EXIT_MINUTES=2" --startup-probe "httpGet.path=/healthz,httpGet.port=8080,periodSeconds=2,failureThreshold=150,timeoutSeconds=2"
+```
+The check: open the tagged URL the command prints, sign in, wait 3 quiet minutes, then open it again. It must start a
+fresh instance and answer (the log shows `demo idle exit` then a new `Starting new instance`). Then:
+```powershell
+gcloud run services update-traffic loyalty-demo --project PROJECT_ID --region us-east5 --to-tags m14-check=100
+```
+Rollback, if anything looks wrong: `gcloud run services update-traffic loyalty-demo --project PROJECT_ID --region us-east5 --to-revisions loyalty-demo-00006-6mc=100`.
+
+## 8. Monitoring and alerts (commands for the owner; nothing is created yet)
+**No uptime check against the demo.** Cloud Monitoring's uptime checks run every 1, 5, 10 or 15 minutes, from at
+least three regions. Even at 15 minutes that's a request about every 5 minutes, so the instance would never go idle:
+about **$52 a month** at list price, five times the cap, which would pause the demo within the first week.
+
+Instead, an alert on what visitors actually saw. Log-match alerting policies are free today (Google says alerting
+charges start no sooner than 2027-09-01, about $0.35 a condition a month after that):
+1. An email channel (prints its name, `projects/PROJECT_ID/notificationChannels/CHANNEL_ID`):
+   ```powershell
+   gcloud beta monitoring channels create --project PROJECT_ID --display-name "Owner email" --type email --channel-labels "email_address=OWNER_EMAIL"
+   ```
+2. The alert, from the file in this repo (Cloud Run 5xx or 429, a failed start, or billing disabled; at most one
+   email an hour):
+   ```powershell
+   gcloud alpha monitoring policies create --project PROJECT_ID --policy-from-file infrastructure/monitoring/demo-error-alert.json --notification-channels "projects/PROJECT_ID/notificationChannels/CHANNEL_ID"
+   ```
+
+**Budget alerts at 50% and 90% of the cap.** A spend cap budget's own alerts are fixed at 50%, 80% and 100% (Google's
+Budget API reference), so 90% needs a second, alerts-only budget for Cloud Run at the same $10:
+- **Console (simplest):** Billing → Budgets & alerts → Create budget. Name `loyalty-demo-cloud-run-alerts`, **Alerts
+  only**, project `PROJECT_ID`, service **Cloud Run**, amount **$10**, thresholds **50%** and **90%** of actual
+  spend, email billing admins.
+- **Or gcloud** (enables the Budget API first; `CLOUD_RUN_SERVICE_ID` is shown in the console's Services filter):
+  ```powershell
+  gcloud services enable billingbudgets.googleapis.com --project PROJECT_ID
+  gcloud billing budgets create --billing-account BILLING_ACCOUNT_ID --display-name "loyalty-demo-cloud-run-alerts" --budget-amount 10USD --calendar-period month --filter-projects "projects/PROJECT_ID" --filter-services "services/CLOUD_RUN_SERVICE_ID" --threshold-rule percent=0.5 --threshold-rule percent=0.9
+  ```
+
+## 9. When the free trial ends (about 2027-02-14, 75 days from 2026-12-01)
+- **Cheapest way to keep it up: upgrade the billing account to a paid one** before the trial ends (Billing → Account
+  overview → Upgrade). The free tier stays: at November's traffic the demo used 20,777 vCPU-seconds of the 240,000
+  free a month, so the expected bill is **$0**, and the $10 spend cap still stops it at worst. Artifact Registry
+  (184 MB of the 0.5 GB free), Secret Manager (2 secrets) and Logging stay in their free tiers. Delete old images
+  if the registry passes 0.5 GB.
+- **If not upgraded,** Google stops the project's resources at the trial's end. The wake page's offline mode is then
+  the graceful exit: set `data-demo-offline` on the page's `<html>` element in vamsialla.com's copy (one line, one
+  pull request) and it says the live demo is offline and links the case study (and the video once it exists),
+  without contacting Cloud Run at all.
+- **Before either,** record the demo's walkthrough video (Milestone 15, `docs/VIDEO_SCRIPT.md`), so the case study
+  keeps a working demo whatever happens to the hosting.
