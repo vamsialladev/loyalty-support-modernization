@@ -110,6 +110,25 @@ def test_the_not_found_sample_asks_for_the_membership_number(arm: ArmA) -> None:
     assert field(page, "engine-detail") == "member_not_found"
 
 
+def test_the_refusal_sample_is_refused_by_the_rules_and_nothing_can_be_requested(arm: ArmA) -> None:
+    """LIVE-12 (Milestone 15): the showcase refusal. DV-020 was booked through a travel agent; the channel rule refuses
+    it whatever the date, so it holds on the demo's live clock."""
+    with arm.sessions() as s:
+        demo_samples.seed_samples(s)
+    case = sample_case(arm, demo_samples.REFUSAL_SAMPLE)
+    agent = live_clock(arm, "agent.ana")
+    assert "Live demo sample: a refusal" in agent.get(f"/cases/{case.id}").text
+    agent.post(f"/cases/{case.id}/investigate")
+    drain(arm)
+    page = agent.get(f"/cases/{case.id}").text
+    assert field(page, "engine-action") == "deny"
+    assert field(page, "points-owed") in {"", "0"}  # nothing owed: the page shows no amount
+    assert f'action="/cases/{case.id}/request-adjustment"' not in page  # no way to ask for points the rules refused
+    agent.post(f"/cases/{case.id}/request-adjustment")
+    with arm.sessions() as s:
+        assert s.scalars(select(AdjustmentRequestRow).where(AdjustmentRequestRow.case_id == case.id)).first() is None
+
+
 def test_the_arm_a_sample_can_be_started_by_hand(arm: ArmA) -> None:
     with arm.sessions() as s:
         demo_samples.seed_samples(s)

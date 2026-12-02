@@ -34,6 +34,11 @@
     </form>
     {% endif %}
   </header>
+  {% if banner.demo %}
+  {% include "_tour.html" %}
+  <button type="button" id="tour-show" class="link tour-show" hidden>Show the tour</button>
+  <script src="/static/tour.js" defer></script>
+  {% endif %}
   <main id="main" tabindex="-1">
     {% block main %}{% endblock %}
   </main>

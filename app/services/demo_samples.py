@@ -4,7 +4,8 @@ After each daily reset (`app/demo_launch.py`), `python -m app.seed --sample-case
 queue, so a visitor never lands on an empty one. They go through the normal intake, one per workflow, under a system
 name (`system-demo-samples`), so the timeline shows the reset made them. Each carries a note saying what to try.
 
-The messages are copies of three synthetic requests from the dataset's development split (the text only; no label,
+Milestone 15 (LIVE-12) adds a refusal (DV-020, booked through a travel agent), so the showcase covers an approval, a
+refusal, an AI reading, a not-found and the legacy workflow. The messages are copies of four synthetic requests from the dataset's development split (the text only; no label,
 expected outcome or generator detail comes with them). Their members and stays exist in the generated world the demo
 image carries. The not-found sample names nobody in that
 world. Every address is under `example.com`. `tests/test_demo_samples.py` checks, on the demo's live clock, that the
@@ -27,6 +28,7 @@ from app.services import cases as svc
 SAMPLES_BY = "system-demo-samples"
 SOURCE_PREFIX = "demo-sample:"
 POSTING_SAMPLE, NOT_FOUND_SAMPLE, LEGACY_SAMPLE, AI_SAMPLE = "posting", "not-found", "legacy", "ai-reading"
+REFUSAL_SAMPLE = "refusal"  # Milestone 15 (LIVE-12): the rules say no, and say why
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,23 @@ SAMPLES: tuple[Sample, ...] = (
         ),
         "Live demo sample: this one goes all the way. As the agent, press Investigate, then Request adjustment. "
         "Then sign out, sign in as the supervisor, and Approve, then Execute adjustment.",
+    ),
+    Sample(  # DV-020 (booked through a travel agent: the policy's channel rule refuses it)
+        REFUSAL_SAMPLE,
+        "B",
+        svc.IntakeRequest(
+            received_at_utc="2026-01-28T18:29:00Z",
+            contact_channel="web_form",
+            sender_email="thomas.costa@example.com",
+            form_name="Thomas Costa",
+            form_member_number="GR-44928",
+            form_confirmation="BR-5399",
+            form_property="beach-resort",
+            text="Hello, I stayed at Beach Resort from October 1-2, 2025 but the points are not on my account.\n"
+            "Regards, Thomas Costa",
+        ),
+        "Live demo sample: a refusal. Press Investigate: the stay was booked through a travel agent, so the policy's "
+        "channel rule says no points are owed, and the case shows the rule it used. Nobody can request an adjustment.",
     ),
     Sample(
         NOT_FOUND_SAMPLE,
