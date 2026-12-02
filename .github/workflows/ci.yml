@@ -177,6 +177,12 @@ jobs:
           image: loyalty-app:ci
           format: spdx-json
           artifact-name: sbom-loyalty-app.spdx.json
+      - name: SBOM of the public demo image (SPDX JSON; SEC-24)
+        uses: anchore/sbom-action@v0.24.3
+        with:
+          image: loyalty-demo:ci
+          format: spdx-json
+          artifact-name: sbom-loyalty-demo.spdx.json
       - name: Save the app image for provenance
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker save loyalty-app:ci -o loyalty-app.tar

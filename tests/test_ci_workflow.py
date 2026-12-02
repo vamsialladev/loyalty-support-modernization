@@ -108,3 +108,42 @@ def test_deploy_is_manual_gated_and_keyless() -> None:
     text = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
     assert "aws-access-key-id" not in text and "secrets." not in text  # credentials come from OIDC only
     assert "refs/heads/main" in job["if"]
+
+
+def test_both_public_images_get_an_sbom_and_every_image_a_vulnerability_scan() -> None:
+    """SEC-24 (Milestone 16): the public demo's image gets its own SBOM next to the app's."""
+    steps = _load("ci.yml")["jobs"]["images"]["steps"]
+    sboms = {s["with"]["image"] for s in steps if str(s.get("uses", "")).startswith("anchore/sbom-action@")}
+    assert sboms == {"loyalty-app:ci", "loyalty-demo:ci"}
+    scan = next(s["run"] for s in steps if str(s.get("name", "")).startswith("Trivy, images"))
+    for image in ("loyalty-app:ci", "loyalty-protocols:ci", "loyalty-mock-api:ci", "loyalty-demo:ci"):
+        assert image in scan
+    assert "--exit-code 1" in scan and "HIGH,CRITICAL" in scan
+
+
+def test_the_readiness_job_scans_and_loads_a_throwaway_stack_never_the_live_demo() -> None:
+    """SEC-25 and OPS-07 (Milestone 16)."""
+    text = (WORKFLOWS / "readiness.yml").read_text(encoding="utf-8")
+    workflow = _load("readiness.yml")
+    assert workflow["permissions"] == {"contents": "read"} and "secrets." not in text
+    assert "run.app" not in text and "vamsialla.com" not in text  # never the live demo or the site
+    job = workflow["jobs"]["readiness"]
+    assert job["timeout-minutes"] <= 30
+    image = workflow["env"]["ZAP_IMAGE"]
+    assert re.fullmatch(r"ghcr\.io/zaproxy/zaproxy:stable@sha256:[0-9a-f]{64}", image)  # pinned by digest
+    runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
+    assert "-t http://127.0.0.1:8099/" in runs and 'if [ "$code" -ne 1 ]' in runs  # the scanner must be able to fail
+    assert "-t http://127.0.0.1:8010/login -c /zap/rules/rules.tsv -I" in runs
+    assert "scripts/load_test.py --stages ci:4:1:60" in runs and "scripts/load_gate.py" in runs
+    assert "docker compose -p ready --env-file .env.ci down -v" in runs
+
+
+def test_every_zap_rule_has_a_level_and_a_reason_and_the_header_rules_fail() -> None:
+    lines = (ROOT / "security" / "zap" / "rules.tsv").read_text(encoding="utf-8").splitlines()
+    rules = {}
+    for line in lines:
+        rule, level, reason = line.split("\t")
+        assert level in {"FAIL", "WARN", "IGNORE"} and reason.startswith("(") and len(reason) > 20, line
+        rules[rule] = level
+    for header_rule in ("10020", "10021", "10038", "10037", "10010", "10054"):
+        assert rules[header_rule] == "FAIL", header_rule
