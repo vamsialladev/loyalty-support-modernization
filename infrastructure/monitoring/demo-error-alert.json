@@ -1,0 +1,20 @@
+{
+  "displayName": "Loyalty demo: a visitor saw an error",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Cloud Run 5xx or 429, a failed start, or billing disabled",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"loyalty-demo\" AND (httpRequest.status>=500 OR httpRequest.status=429 OR textPayload:\"could not start\" OR textPayload:\"billing is disabled\")"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {"period": "3600s"},
+    "autoClose": "86400s"
+  },
+  "documentation": {
+    "content": "The public demo returned an error to a visitor. Read docs/demo-cost-review.md (sections 0 and 8) and docs/hosting-cloud-run.md. \"billing is disabled\" means the monthly spend cap was reached.",
+    "mimeType": "text/markdown"
+  }
+}
