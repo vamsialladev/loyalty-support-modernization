@@ -198,8 +198,12 @@ def install_console(
 
     # ---------- plumbing ----------
 
+    activity_file = Path(settings.demo_activity_file) if settings.demo_activity_file else None
+
     @app.middleware("http")
     async def security_headers(request: Request, call_next: Callable[[Request], Any]) -> Response:
+        if activity_file is not None and request.url.path != "/healthz":
+            activity_file.touch()  # LIVE-08: the public demo's launcher reads this time (app/demo_launch.py)
         correlation_id = correlation.new_id()  # made here, never taken from the request
         with correlation.correlated(correlation_id):
             response: Response = await call_next(request)

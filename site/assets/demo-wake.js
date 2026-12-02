@@ -16,6 +16,12 @@
  * instantly, and the demo answered 503 to a plain client). A cold start is different: Cloud Run holds the first
  * request until the instance is ready (about 10-21 s measured), then answers. So several quick refusals in a row,
  * spanning about 15 s, mean "paused": the page says so and stops, instead of waiting for nothing.
+ *
+ * Milestone 14 (LIVE-09, 2026-12-01): "Open the demo now" stays disabled until the demo itself answers, so nobody is
+ * sent to Google's error page by hand either; it comes back only once the demo is ready, or as a last resort after
+ * the give-up time (this page's check could be wrong, for example on a network that blocks the demo's stylesheet).
+ * At 90 s the page says it's taking longer than usual (the first wake of a day took 89.8 s on 2026-12-01). And with
+ * data-demo-offline on <html>, for when the demo is retired, the page says so and never contacts the demo.
  */
 (function () {
   "use strict";
@@ -26,12 +32,36 @@
   var root = document.documentElement.dataset;
   var retryMs = Number(root.wakeRetryMs || 1000);  // the first wait; it doubles up to retryCapMs
   var retryCapMs = Number(root.wakeRetryCapMs || 8000);
-  var slowMs = Number(root.wakeSlowMs || 120000);
+  var slowMs = Number(root.wakeSlowMs || 90000);
   var giveUpMs = Number(root.wakeGiveUpMs || 300000);
   var attemptMs = 60000;  // Cloud Run can hold a request while the instance starts
   var fastMs = Number(root.wakeFastMs || 2000);  // a refusal quicker than this didn't wait for an instance to start
   var pausedAfter = Number(root.wakePausedAfter || 5);  // this many in a row (about 15 s at the default waits)
-  var PAUSED = "The demo is paused (monthly budget reached), please check back later.";
+  var PAUSED = "The demo is paused (monthly budget reached), please check back soon.";
+  var OFFLINE = "The live demo is offline.";
+
+  function disable() {
+    link.removeAttribute("href");  // not followable, by mouse or keyboard
+    link.setAttribute("aria-disabled", "true");
+  }
+
+  function enable(label) {
+    link.href = target;
+    link.removeAttribute("aria-disabled");
+    if (label) { link.textContent = label; }
+  }
+
+  disable();
+  if (root.demoOffline !== undefined) {  // retired: say so, and never send a request to the demo
+    var offline = document.getElementById("wake-offline");
+    var waiting = document.getElementById("wake-status");
+    var heading = document.querySelector("main h1");
+    if (heading) { heading.textContent = "The live demo is offline"; }  // not "Waking…": nothing is starting
+    if (waiting) { waiting.textContent = OFFLINE; }
+    if (offline) { offline.hidden = false; }
+    root.wakeState = "offline";
+    return;
+  }
   var fastInRow = 0;
   var started = Date.now();
   var status = document.getElementById("wake-status");
@@ -61,6 +91,7 @@
     if (done) { return; }
     if (Date.now() - started >= giveUpMs) {
       finish("The demo didn't wake up. It may be paused for the month, or its host may be down. Try the link below later.");
+      enable("Try opening the demo anyway");  // the last resort: this page's check may be what's wrong
       return;
     }
     tries += 1;
@@ -75,11 +106,13 @@
       if (done) { return; }
       if (awake) {
         finish("Ready. Opening the demo…");
+        enable();
+        root.wakeState = "ready";
         window.location.replace(target);
       } else if (Date.now() - sent < fastMs && ++fastInRow >= pausedAfter) {
         finish(PAUSED);  // refused at once, again and again: nothing is starting
         if (slow) { slow.hidden = false; }
-        document.documentElement.dataset.wakeState = "paused";
+        root.wakeState = "paused";  // the link stays disabled: nothing is there to open
       } else {
         if (Date.now() - sent >= fastMs) { fastInRow = 0; }  // it waited: something may be starting
         later();  // Google's "not available yet" page, a refused connection or a timeout: still waking

@@ -39,6 +39,7 @@ class AppSettings:
     public_demo_mode: bool = False
     secret_key: str = ""
     worker_health_file: str = ""
+    demo_activity_file: str = ""  # LIVE-08: the public demo's launcher reads its time to tell when nobody is there
     ai_provider: str = "mock"
     mock_model_fault: str = ""  # drills only (docs/drills.md D1, D6): the mock fails on purpose; ignored otherwise
     feature_live_ai: bool = False
@@ -80,6 +81,7 @@ class AppSettings:
             public_demo_mode=_flag("PUBLIC_DEMO_MODE"),
             secret_key=os.environ.get("APP_SECRET_KEY", ""),
             worker_health_file=os.environ.get("WORKER_HEALTH_FILE", ""),
+            demo_activity_file=os.environ.get("DEMO_ACTIVITY_FILE", ""),
             ai_provider=os.environ.get("AI_PROVIDER", "mock").strip() or "mock",
             mock_model_fault=os.environ.get("MOCK_MODEL_FAULT", "").strip(),
             feature_live_ai=_flag("FEATURE_LIVE_AI"),
