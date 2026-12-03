@@ -42,8 +42,9 @@
     block, narration in `docs/VIDEO_SCRIPT.md`. The first take stopped after the request (my script's bug), so the video
     also shows that request rejected and the case reopened, with the reason. Clara's case stays resolved on the live
     demo until the next daily reset.
-  - Site polish (vamsialladev.github.io, `feat/stage9-polish`): the video on the case study and card, the wording
-    fixes, links to ADR-0096, SEC-21 and stage 1, dates, an architecture diagram, and the card's wake note.
+  - Site polish **published** (vamsialladev.github.io PR #34): the video on the case study and card, the wording
+    fixes, links to ADR-0096, SEC-21 and stage 1, dates, an architecture diagram, and the card's wake note. Live
+    Lighthouse 100 / 100 / 100 / 100 on the case study and Projects (verification log row 20).
 - **Waiting for the owner:** not approved yet: upgrade the billing account before the trial ends (about 2027-02-14),
   and turn real AI on. Optional: delete the untagged `00007-log` revision (it has no traffic and no URL).
 - **Spend:** $0 beyond Cloud Run's free tier (one 27.6 s start, 5 restarts and about 12 minutes of one instance on the
