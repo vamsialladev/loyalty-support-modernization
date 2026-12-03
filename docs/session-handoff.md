@@ -1,5 +1,20 @@
 # Session handoff
 
+## Stage 9 is closed (owner, 2026-12-03)
+- **What closed it:** a clean demo take recorded right after the daily reset (2:22, no rejection or reopening;
+  verification log M14-17 row 22). It's published on the case study and card at the same paths, and the old take is off
+  the site (vamsialladev.github.io PR #36, row 23). Live Lighthouse is 100 / 100 / 100 / 100 on the case study and Projects.
+  The recording script's bug is fixed and was tested by a full dry run (row 21). The review-only site branches are
+  deleted (row 24).
+- **Stage 9 on the portfolio = Milestones 1-17.** Nothing more is planned for it. Milestones 18-20 start only when the
+  owner starts them.
+- **Not approved (left as they are):** turning real AI on in the demo (`DEMO_REAL_AI` stays off; `docs/demo-real-ai.md`),
+  and upgrading the billing account before the free trial ends (about 2027-02-14). Without the upgrade, the demo stops
+  when the trial ends; the wake page has an offline mode for that (M14).
+- **Optional, owner:** delete the untagged `00007-log` revision (no traffic, no URL); record my own-voice narration
+  from `docs/VIDEO_SCRIPT.md` to replace the AI voice.
+- **Spend:** $0 beyond Cloud Run's free tier (the dry run and the take: a few minutes of one instance).
+
 ## Milestones 14-17: the demo's reliability, a guided demo, readiness checks, real AI off (2026-12-01/02)
 - **Plan and checks:** `docs/m14-m17-plan.md`, written before any code (PR #123). Full suites ran in CI only.
 - **Step 0 (read-only):** the November cap was used by the forgotten `cap-test` service (143,040 billable seconds,
@@ -38,10 +53,9 @@
   - M14 without the idle exit deployed as `loyalty-demo-00008-yax` (tag `m14b-check`), checked on its tagged URL
     (login 200, the 7-step tour, the refusal case: deny, channel_ineligible, no way to request), then **100% of
     traffic moved to it**. The `m14-check` tag is removed.
-  - **Demo video (2:24, AI-narrated, captions)** recorded from the live demo: `docs/video/demo-ai-voice.mp4`, README
-    block, narration in `docs/VIDEO_SCRIPT.md`. The first take stopped after the request (my script's bug), so the video
-    also shows that request rejected and the case reopened, with the reason. Clara's case stays resolved on the live
-    demo until the next daily reset.
+  - **Demo video (AI-narrated, captions)** recorded from the live demo: `docs/video/demo-ai-voice.mp4`, README
+    block, narration in `docs/VIDEO_SCRIPT.md`. The first published version (2:24) showed a request rejected and the
+    case reopened, after my recording script's bug; it was replaced the same day by a clean take (2:22, row 22).
   - Site polish **published** (vamsialladev.github.io PR #34): the video on the case study and card, the wording
     fixes, links to ADR-0096, SEC-21 and stage 1, dates, an architecture diagram, and the card's wake note. Live
     Lighthouse 100 / 100 / 100 / 100 on the case study and Projects (verification log row 20).
