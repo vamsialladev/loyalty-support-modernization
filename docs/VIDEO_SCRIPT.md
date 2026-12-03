@@ -46,3 +46,30 @@ approvals in all six runs (`docs/m13-results.md`).
 
 I built a loyalty support console where the AI can draft and explain, but only the rules decide the points and a
 second person approves every posting.
+
+## AI narration (used in docs/video/demo-ai-voice.mp4)
+
+Until I record my own voice, the demo video (2:24) is narrated by an AI voice (Kokoro `af_heart`, local) and labelled "AI-narrated" on screen and here. It was recorded from the live demo (mock AI, synthetic data), the case study and the GitHub repository with Playwright; the captions are the narration, timed to the voice. `/` marks a pause.
+
+**What the take shows (recorded 2026-12-03 UTC, revision `loyalty-demo-00008-yax`):** the steps above, and one
+thing the narration doesn't mention. The first take stopped right after **Request adjustment** (a bug in my recording
+script, not the app). So, as the supervisor, I rejected that request with the reason "Video recording interrupted before
+approval; the take is recorded again" and reopened the case. The rejected request, the reopening and their reason
+show in Clara's adjustment section and timeline. I kept them rather than wait for the daily reset: the audit trail
+is the point. The storyboard is `video-kit/storyboards/loyalty_support_modernization.py` in my local tools folder.
+
+| Step | Narration |
+|---|---|
+| intro | This is a support console for a hotel group's loyalty program. / It's a simulated client, and all the data's made up. / It sleeps when nobody's using it, so this page wakes it first. / The AI here is a mock, so a visit never calls a real model. |
+| agent | I'm signed in as an agent, and a short tour walks through the demo. / Each case in the queue is a member saying their points never arrived, / and each one has a note that says what to try. |
+| clara | Clara stayed at Beach Resort and wasn't credited. / Investigate pulls the member, the stay and the ledger. / The rules work out what's owed: fourteen thousand, eight hundred and forty points. |
+| request | I request the adjustment, / and nothing posts yet. |
+| supervisor | Money-like actions need a second person. / As the supervisor, I approve it, / then execute it. |
+| posted | The posting goes out once, with an idempotency key, / and the case is resolved. |
+| audit | Every step lands in an audit trail, / and the app's own database role can't change or delete it. |
+| thomas | Not every claim gets points. / Thomas booked through a travel agent. / The policy says those stays don't earn, / so the rules refuse, and show the rule they used. / There's no button to ask anyway. |
+| policy | Each citation opens the exact policy section. |
+| michael | This one adds an AI reading: notes and a draft reply. / Here the AI is a mock. / Either way, the model never decides the amount. / The rules do. |
+| controls | Two controls aren't in this public demo, on purpose: / the kill switch and break-glass. / They're tested in CI instead. |
+| results | And when I measured prompt caching, / cost per case fell twenty-six percent, / with seventy-eight of eighty cases right either way. |
+| code | The case study and the code are linked below. / All of it is open source. |

@@ -34,13 +34,20 @@
   - The Cloud Run-only alerts budget was refused (overlap with the spend cap), so the $10 alerts budget at 50% and
     90% covers the whole project (`loyalty-demo-alerts-10`).
   - Lighthouse on the case study after PR #30: 100 / 100 / 100 / 100 (CI run 46935493760, median of 5).
-- **Waiting for the owner:**
-  - Deploy M14 without the idle exit: §7's command without `DEMO_IDLE_EXIT_MINUTES=2`, tag `m14b-check`, then the
-    same check and traffic move. That brings the faster daily reset, the tour and the refusal sample to the live demo.
-  - Optionally remove the `m14-check` tag, so nobody can wake the failed revision.
-  - Not approved yet: upgrade the billing account before the trial ends (about 2027-02-14), and turn real AI on.
+- **Done with the owner's approval (2026-12-03 UTC; verification log M14-17 rows 17-19):**
+  - M14 without the idle exit deployed as `loyalty-demo-00008-yax` (tag `m14b-check`), checked on its tagged URL
+    (login 200, the 7-step tour, the refusal case: deny, channel_ineligible, no way to request), then **100% of
+    traffic moved to it**. The `m14-check` tag is removed.
+  - **Demo video (2:24, AI-narrated, captions)** recorded from the live demo: `docs/video/demo-ai-voice.mp4`, README
+    block, narration in `docs/VIDEO_SCRIPT.md`. The first take stopped after the request (my script's bug), so the video
+    also shows that request rejected and the case reopened, with the reason. Clara's case stays resolved on the live
+    demo until the next daily reset.
+  - Site polish (vamsialladev.github.io, `feat/stage9-polish`): the video on the case study and card, the wording
+    fixes, links to ADR-0096, SEC-21 and stage 1, dates, an architecture diagram, and the card's wake note.
+- **Waiting for the owner:** not approved yet: upgrade the billing account before the trial ends (about 2027-02-14),
+  and turn real AI on. Optional: delete the untagged `00007-log` revision (it has no traffic and no URL).
 - **Spend:** $0 beyond Cloud Run's free tier (one 27.6 s start, 5 restarts and about 12 minutes of one instance on the
-  check revision).
+  check revision; the new revision's checks and the video's two dry runs and two takes, a few minutes of one instance).
 
 ## Stage 9: complete and published (2026-11-29)
 - **Live case study:** https://vamsialla.com/projects/loyalty-safe-ai-caching.html ("Safe AI caching, decided by
