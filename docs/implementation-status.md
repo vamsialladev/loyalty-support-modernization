@@ -1,7 +1,7 @@
 # Implementation status
 
 **Last updated:** 2026-12-03 · **Current milestone:** 17 of 20, done (Milestones 1–17 merged; Stage 9 on the portfolio is
-Milestones 1–17) · **Next:** Milestone 18. **Waiting on the owner:** the billing upgrade before the free trial ends
+Milestones 1–17, **closed 2026-12-03**) · **Next:** Milestone 18, only when the owner starts it. **Waiting on the owner:** the billing upgrade before the free trial ends
 (about 2027-02-14) and turning real AI on (both not approved yet); the Milestone 7 to 9 and 12 exercises and the Codex exercise, when convenient.
 
 ## Completion scores (spec Part 0.5)
