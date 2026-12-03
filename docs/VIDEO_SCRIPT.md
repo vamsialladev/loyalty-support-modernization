@@ -49,14 +49,14 @@ second person approves every posting.
 
 ## AI narration (used in docs/video/demo-ai-voice.mp4)
 
-Until I record my own voice, the demo video (2:24) is narrated by an AI voice (Kokoro `af_heart`, local) and labelled "AI-narrated" on screen and here. It was recorded from the live demo (mock AI, synthetic data), the case study and the GitHub repository with Playwright; the captions are the narration, timed to the voice. `/` marks a pause.
+Until I record my own voice, the demo video (2:22) is narrated by an AI voice (Kokoro `af_heart`, local) and labelled "AI-narrated" on screen and here. It was recorded from the live demo (mock AI, synthetic data), the case study and the GitHub repository with Playwright; the captions are the narration, timed to the voice. `/` marks a pause.
 
-**What the take shows (recorded 2026-12-03 UTC, revision `loyalty-demo-00008-yax`):** the steps above, and one
-thing the narration doesn't mention. The first take stopped right after **Request adjustment** (a bug in my recording
-script, not the app). So, as the supervisor, I rejected that request with the reason "Video recording interrupted before
-approval; the take is recorded again" and reopened the case. The rejected request, the reopening and their reason
-show in Clara's adjustment section and timeline. I kept them rather than wait for the daily reset: the audit trail
-is the point. The storyboard is `video-kit/storyboards/loyalty_support_modernization.py` in my local tools folder.
+**What the take shows (recorded 2026-12-03, 17:50-17:53 UTC, revision `loyalty-demo-00008-yax`):** the steps above
+in one take, on sample cases the daily reset had just re-created (Clara's case was created at 17:51:02 UTC). There's
+no rejection and no reopening. An earlier take had both, after a bug in my recording script, and it's no longer on the
+site. Nothing was cut from the waits. The worker picked up Clara's investigation a few seconds late, so the narration
+names 14,840 points just before the result appears. Michael's AI notes appear as their narration ends. The storyboard
+is `video-kit/storyboards/loyalty_support_modernization.py` in my local tools folder.
 
 | Step | Narration |
 |---|---|

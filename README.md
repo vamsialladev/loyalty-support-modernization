@@ -17,7 +17,7 @@ points ledger right, with a supervisor approving every adjustment.**
 <!-- AI-NARRATED-DEMO:START -->
 <a href="https://vamsialla.com/projects/loyalty-safe-ai-caching.html#demo"><img src="docs/video/demo-ai-voice.jpg" alt="Demo video, AI-narrated: the live loyalty support demo waking up, an agent investigating a missing-points case and requesting 14,840 points, a supervisor approving and executing it, a travel-agent booking refused by the policy's channel rule, the mock AI's notes and draft reply, and the prompt caching results" width="720"></a>
 
-**Demo video (2:24, AI-narrated):** [watch it with sound on vamsialla.com](https://vamsialla.com/projects/loyalty-safe-ai-caching.html#demo) (GitHub can't play MP4 files from a repo) · [download the MP4](docs/video/demo-ai-voice.mp4) · captions burned in ([text](docs/video/demo-ai-voice.srt)). The narrator is an AI voice (Kokoro); my own-voice version will replace it.
+**Demo video (2:22, AI-narrated):** [watch it with sound on vamsialla.com](https://vamsialla.com/projects/loyalty-safe-ai-caching.html#demo) (GitHub can't play MP4 files from a repo) · [download the MP4](docs/video/demo-ai-voice.mp4) · captions burned in ([text](docs/video/demo-ai-voice.srt)). The narrator is an AI voice (Kokoro); my own-voice version will replace it.
 <!-- AI-NARRATED-DEMO:END -->
 
 **[Loyalty Support demo (live) →](https://loyalty-demo-1023835827965.us-east5.run.app)** Live demo: mock AI, synthetic
