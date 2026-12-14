@@ -21,8 +21,8 @@ points ledger right, with a supervisor approving every adjustment.**
 <!-- AI-NARRATED-DEMO:END -->
 
 **[Loyalty Support demo (live) →](https://loyalty-demo-1023835827965.us-east5.run.app)** Live demo: mock AI, synthetic
-data. Free hosting: the first page takes about 10 seconds after a quiet spell (longer on the first visit of the day,
-when the daily reset runs). Paused if the month's cap is reached. How it's hosted and capped:
+data. Free hosting: after a quiet spell its wake page starts it; give it about 30 seconds (longer on the first visit
+of the day, when the daily reset runs). Paused if the month's cap is reached. How it's hosted and capped:
 [docs/hosting-cloud-run.md](docs/hosting-cloud-run.md).
 
 ## What exists today (Milestones 1–11)
@@ -47,7 +47,8 @@ safe win: 26.0% lower cost per case, with the same quality.**
 
 - **Measured first:** in the 280 frozen cases, 0 of 910 pairs with word-for-word identical masked messages share a
   correct answer, so no answer cache was built ([baseline](docs/m13-baseline.md)).
-- **Then tested live** (claude-haiku-5-5, SYNTHETIC cases, 3 runs per arm on the same 80 held-out cases):
+- **Then tested live** (claude-haiku-5-5, SYNTHETIC cases, 3 runs per arm on the same 80 frozen cases; their labels
+  were already public, so this is a paired comparison, not a held-out claim):
   - case success was 78 of 80 and false approvals 0 in every run, with caching and without;
   - cost per case fell from $0.001723 to $0.001275 (−26.0%), and by 30.4% in runs 1 and 2, the clean comparison;
   - no model calls were avoided: the same calls cost less. Live spend was $0.81 of a $1.55 cap

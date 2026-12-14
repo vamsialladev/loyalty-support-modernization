@@ -3,6 +3,15 @@
 Every check run, with the command, date and result. Newest milestone first. Results are copied from real runs;
 nothing here is predicted.
 
+## Portfolio audit (2026-12-13)
+
+Claude Code (Opus 5.5), README wording only; no code, result or threshold changed. Source of truth: the case study
+(vamsialla.com/projects/loyalty-safe-ai-caching.html).
+
+| # | Check | Command | Result |
+|---|---|---|---|
+| 1 | README matches the case study | read both | Two fixes: the M13 live runs were called "the same 80 held-out cases", but the labels were public since 2026-11-13, so the README now says "frozen cases ... a paired comparison, not a held-out claim", as the case study does. The wake time said "about 10 seconds"; the case study and Projects card say "about 30 seconds". The wake page's own "about 15 s" (`loyalty-demo.html` on the site, measured 16.0 s on 2026-12-04) is left as it is |
+
 ## Milestones 14-17 (started 2026-12-01)
 
 All work by Claude Code (Opus 5.5). Acceptance checks pre-registered in `docs/m14-m17-plan.md` before any code. Full
