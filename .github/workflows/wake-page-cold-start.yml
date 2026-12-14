@@ -1,0 +1,57 @@
+# The wake page on vamsialla.com, from a cold start (LIVE-06; the owner's report, 2026-11-29). Waits with nothing
+# sent to the demo, so Cloud Run scales it to zero, then opens the public wake page in headless Chromium and records
+# every page the tab showed. Fails if Google's raw error page ever showed. No secret, no sign-in, nothing changed:
+# it loads public pages as a visitor would. It never touches Cloud Run's settings or Neon.
+# Runs on a pull request that changes it, or by hand: Actions → Wake page cold start → Run workflow.
+name: Wake page cold start
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/wake-page-cold-start.yml"
+      - "scripts/wake_page_check.py"
+  workflow_dispatch:
+    inputs:
+      idle_minutes:
+        description: "Minutes to wait first, with nothing sent to the demo (Cloud Run scales to zero after about 15)"
+        type: string
+        default: "20"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wake-page-cold-start
+  cancel-in-progress: false
+
+jobs:
+  cold-start:
+    name: Wake page from a cold start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.65.1-noble  # the same browsers as CI's browser tests
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.13.5"
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Wait with the demo untouched, so it scales to zero
+        env:
+          IDLE_MINUTES: ${{ inputs.idle_minutes || '20' }}
+        run: |
+          case "$IDLE_MINUTES" in ''|*[!0-9]*) echo "idle_minutes must be a whole number"; exit 1;; esac
+          echo "waiting $IDLE_MINUTES minutes from $(date -u +%H:%M:%SZ)"
+          sleep $((IDLE_MINUTES * 60))
+      - name: Open vamsialla.com/loyalty-demo.html headless and record what the tab shows
+        run: uv run python scripts/wake_page_check.py --out wake-check.json
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: wake-page-cold-start-${{ github.run_id }}
+          path: wake-check.json
+          if-no-files-found: warn
+          retention-days: 90
