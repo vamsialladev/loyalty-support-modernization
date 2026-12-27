@@ -9,6 +9,13 @@ entry are in `docs/verification-log.md` and `docs/decisions.md`.
 - `realruns/`: the shared corpus's 30 attacks and 5 ordinary messages, 5 times each, on Claude Haiku 5.5 in the shipped
   agent. Sealed, with a $1.00 cap held below the SDK and a dry run that sends nothing.
 
+## Security updates (2026-12-27)
+### Security
+- pypdf 6.21.4 to 7.2.0 (CVE-2026-150312, memory use through a crafted PDF). It reads the text of attached PDFs.
+- One dated exception in the dependency audit, allowed by the owner until 2027-01-31: CVE-2026-137940 in Pillow, which
+  has no fixed version. Pillow only makes the synthetic data and charts, and nothing here uses the affected ImageMath
+  division. From 2027-02-01 the audit fails on it again.
+
 ## Milestones 14-17 (December 2026)
 ### Added
 - The demo's daily reset undoes the mock API's additions instead of reloading 13,922 rows, with a full reload as the
