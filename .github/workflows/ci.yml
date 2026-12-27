@@ -35,10 +35,16 @@ jobs:
       - run: uv run mypy
       - name: Tests with the coverage gate (the browser tests run in their own job)
         run: uv run pytest -m "not browser" --cov --cov-report=term-missing -rs
+      # One dated exception, allowed by the owner on 2026-12-27: CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) in Pillow, which
+      # only makes the synthetic data and its charts. No fixed version exists, and the affected feature, ImageMath
+      # division, is used neither here nor by matplotlib or reportlab. Recheck by 2027-01-31: from the day after, this
+      # step fails on it again.
       - name: Known vulnerabilities in the locked dependencies
         run: |
           uv export --frozen --no-hashes --no-emit-project --all-groups -o requirements-audit.txt -q
-          uvx pip-audit==2.10.1 -r requirements-audit.txt --no-deps --disable-pip
+          allowed=()
+          if [[ "$(date -u +%F)" < "2027-02-01" ]]; then allowed=(--ignore-vuln CVE-2026-137940); fi
+          uvx pip-audit==2.10.1 -r requirements-audit.txt --no-deps --disable-pip "${allowed[@]}"
 
   release-gate:
     # BENCH-13 (ADR-0082): a change that can alter arm C re-runs the frozen mock regression against the committed

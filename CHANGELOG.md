@@ -4,6 +4,13 @@ All notable changes, newest first ([Keep a Changelog](https://keepachangelog.com
 milestones, not releases; `pyproject.toml` stays at 0.1.0 until a tagged release. Details and evidence for each
 entry are in `docs/verification-log.md` and `docs/decisions.md`.
 
+## Security updates (2026-12-27)
+### Security
+- pypdf 6.21.4 to 7.2.0 (CVE-2026-150312, memory use through a crafted PDF). It reads the text of attached PDFs.
+- One dated exception in the dependency audit, allowed by the owner until 2027-01-31: CVE-2026-137940 in Pillow, which
+  has no fixed version. Pillow only makes the synthetic data and charts, and nothing here uses the affected ImageMath
+  division. From 2027-02-01 the audit fails on it again.
+
 ## Milestones 14-17 (December 2026)
 ### Added
 - The demo's daily reset undoes the mock API's additions instead of reloading 13,922 rows, with a full reload as the
