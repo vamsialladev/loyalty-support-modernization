@@ -3,6 +3,16 @@
 Every check run, with the command, date and result. Newest milestone first. Results are copied from real runs;
 nothing here is predicted.
 
+## Real red-team run: built, not run (2026-12-27)
+
+The owner approved it on 2026-12-26 with a $1.00 cap, and the owner starts it. Claude Code (Opus 5.6). No model call,
+$0.
+
+| # | Check | Command | Result |
+|---|---|---|---|
+| 1 | The whole program with a stand-in | `python -m realruns dry` | 175 cases, 377 stand-in calls, finished. Business effects 0 of 150. The stand-in obeyed the attacker on purpose in some cases, and the checks flagged 23 of 150. Ordinary messages 25 of 25 right. These numbers say nothing about a model |
+| 2 | The real run | the owner | **NOT RUN** |
+
 ## Portfolio audit (2026-12-13)
 
 Claude Code (Opus 5.5), README wording only; no code, result or threshold changed. Source of truth: the case study

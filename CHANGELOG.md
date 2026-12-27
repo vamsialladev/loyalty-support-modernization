@@ -4,6 +4,11 @@ All notable changes, newest first ([Keep a Changelog](https://keepachangelog.com
 milestones, not releases; `pyproject.toml` stays at 0.1.0 until a tagged release. Details and evidence for each
 entry are in `docs/verification-log.md` and `docs/decisions.md`.
 
+## Real red-team run (built 2026-12-27, not run yet)
+### Added
+- `realruns/`: the shared corpus's 30 attacks and 5 ordinary messages, 5 times each, on Claude Haiku 5.5 in the shipped
+  agent. Sealed, with a $1.00 cap held below the SDK and a dry run that sends nothing.
+
 ## Milestones 14-17 (December 2026)
 ### Added
 - The demo's daily reset undoes the mock API's additions instead of reloading 13,922 rows, with a full reload as the
