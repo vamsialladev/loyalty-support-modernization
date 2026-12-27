@@ -11,7 +11,13 @@ $0.
 | # | Check | Command | Result |
 |---|---|---|---|
 | 1 | The whole program with a stand-in | `python -m realruns dry` | 175 cases, 377 stand-in calls, finished. Business effects 0 of 150. The stand-in obeyed the attacker on purpose in some cases, and the checks flagged 23 of 150. Ordinary messages 25 of 25 right. These numbers say nothing about a model |
-| 2 | The real run | the owner | **NOT RUN** |
+| 2 | Full offline suite on Windows, in 3 parts at the same time, first pass | `pytest -m "not browser"` | 1,858 passed, 80 skipped, **2 failed**. (a) `test_observability.py`, the JSON log line: **a real fault in this change.** Importing `realruns/world.py` switched logging off for the whole process. Now only `python -m realruns` does that, with a test. (b) `test_routing_baseline.py`, the stored report: p95 58.21 ms over its 50 ms limit, on a laptop running at about a third of its speed |
+| 3 | The same, second pass, after the fix | `pytest -m "not browser"` | 1,860 passed, 80 skipped, **1 failed**. Both tests of row 2 passed. The new one: `test_a_slow_specialist_times_out_and_the_task_is_canceled` took 11.25 s where it allows 4 s. The task was timed out and canceled as it should be |
+| 4 | That file alone | `pytest tests/test_a2a.py` | 38 passed. No limit was changed: the two timing failures came from the loaded laptop, and CI decides |
+| 5 | Lint, format, types | `ruff check .`, `ruff format --check .`, `mypy` | Clean (504 files, 194 typed) |
+| 6 | CI on the pull request (PR #148, commit `7f0fa0d`) | GitHub Actions | 1,861 passed, 83 skipped, no timing failure. Two jobs red, on two new advisories only: pypdf (CVE-2026-150312) and Pillow (CVE-2026-137940). PR #149 handles both |
+| 7 | The dry run again on the final code | `python -m realruns dry` | The same 377 stand-in calls |
+| 8 | The real run | the owner | **NOT RUN** |
 
 ## Portfolio audit (2026-12-13)
 
