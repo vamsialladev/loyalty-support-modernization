@@ -34,6 +34,9 @@ of the day, when the daily reset runs). Paused if the month's cap is reached. Ho
   (arm C), each with a supervisor approving every adjustment, durable jobs, idempotent execution and reconciliation.
 - **Security:** local and OpenID Connect sign-in, per-customer authorization, CSRF, rate limits, redaction and a
   red-team suite ([threat model](security/threat-model.md)).
+- **A red-team run on a real model** (2026-12-27, Claude Haiku 5.5), measured (real model run on synthetic data): 30
+  attack messages, 5 times each. 0 of 150 had a business effect. The run also showed a fault that is still open: 17 of
+  175 accepted reply drafts had leaked markup or were only a filler word ([what happened](realruns/README.md)).
 - **A benchmark of the three arms** on synthetic cases, with its thresholds committed before the runs. Results and
   their limits (including the ones that must travel with them) are in the reports under `benchmarks/reports/` and in
   [known limitations](docs/known-limitations.md); none are claimed here.

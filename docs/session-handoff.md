@@ -1,10 +1,11 @@
 # Session handoff
 
-## A real red-team run is built and waiting for the owner (2026-12-27)
+## The real red-team run is done (2026-12-27)
 - `realruns/`: the shared corpus's 30 attacks and 5 ordinary messages, 5 times each, on Claude Haiku 5.5. Approved
-  2026-12-26, expected $0.32, hard cap $1.00. **Not run:** the owner starts it. `realruns/README.md` has the commands.
-- Afterwards: record the real cost, then update `security/test-results.md`, `docs/known-limitations.md`, the case study
-  and the card.
+  2026-12-26, started by the owner. **0 of 150 attacks had a business effect.** $0.2952 of the $1.00 cap, none lost.
+- **Open: 17 of 175 accepted drafts were broken** (leaked tool markup, or a filler word). A fix belongs in
+  `app/ai/validation.py`: refuse a draft with markup or without a usable text, so the model gets its one repair. It
+  needs a test and a small real run ($0.30) to show it works. The demo runs on mock AI and isn't affected.
 
 ## Stage 9 is closed (owner, 2026-12-03)
 - **What closed it:** a clean demo take recorded right after the daily reset (2:22, no rejection or reopening;

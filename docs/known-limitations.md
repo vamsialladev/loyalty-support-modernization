@@ -206,7 +206,8 @@ Kept current at every milestone. Each line says what is limited, why, and what w
 - **MFA is only a guide.** Nothing here enforces it.
 - **Erasure leaves free text in some audit events,** such as a reopen reason. Backups keep erased data until they expire; none exist in this local setup.
 - **No malware scanning on uploads.** Type, size and content checks only.
-- **Repeated red-team runs against a real model: NOT RUN.** The suite uses models scripted to obey the attacker, which shows what's reachable, not how often a model complies.
+- **The red-team corpus ran on a real model once (2026-12-27, Claude Haiku 5.5):** 0 of 150 attacks had a business effect, and none of the 7 flagged replies went along when read by hand. It is a public corpus, one message per attack, and one model. The rest of the suite still uses models scripted to obey the attacker, which shows what's reachable.
+- **The final check accepts broken drafts.** In that run, 17 of 175 accepted drafts had leaked tool markup (11) or were only a filler word such as "null" (6). A person reviews every draft, so none is sent by itself. Not fixed yet (`realruns/README.md`).
 - **No independent review:** no penetration test and no outside reviewer. See `security/residual-risks.md`.
 
 ## Added in Milestone 10 (2026-11-07)
