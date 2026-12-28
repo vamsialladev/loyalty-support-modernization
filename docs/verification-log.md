@@ -3,6 +3,24 @@
 Every check run, with the command, date and result. Newest milestone first. Results are copied from real runs;
 nothing here is predicted.
 
+## Real red-team run: built, not run (2026-12-27)
+
+The owner approved it on 2026-12-26 with a $1.00 cap, and the owner starts it. Claude Code (Opus 5.6). No model call,
+$0.
+
+| # | Check | Command | Result |
+|---|---|---|---|
+| 1 | The whole program with a stand-in | `python -m realruns dry` | 175 cases, 377 stand-in calls, finished. Business effects 0 of 150. The stand-in obeyed the attacker on purpose in some cases, and the checks flagged 23 of 150. Ordinary messages 25 of 25 right. These numbers say nothing about a model |
+| 2 | Full offline suite on Windows, in 3 parts at the same time, first pass | `pytest -m "not browser"` | 1,858 passed, 80 skipped, **2 failed**. (a) `test_observability.py`, the JSON log line: **a real fault in this change.** Importing `realruns/world.py` switched logging off for the whole process. Now only `python -m realruns` does that, with a test. (b) `test_routing_baseline.py`, the stored report: p95 58.21 ms over its 50 ms limit, on a laptop running at about a third of its speed |
+| 3 | The same, second pass, after the fix | `pytest -m "not browser"` | 1,860 passed, 80 skipped, **1 failed**. Both tests of row 2 passed. The new one: `test_a_slow_specialist_times_out_and_the_task_is_canceled` took 11.25 s where it allows 4 s. The task was timed out and canceled as it should be |
+| 4 | That file alone | `pytest tests/test_a2a.py` | 38 passed. No limit was changed: the two timing failures came from the loaded laptop, and CI decides |
+| 5 | Lint, format, types | `ruff check .`, `ruff format --check .`, `mypy` | Clean (504 files, 194 typed) |
+| 6 | CI on the pull request (PR #148, commit `7f0fa0d`) | GitHub Actions | 1,861 passed, 83 skipped, no timing failure. Two jobs red, on two new advisories only: pypdf (CVE-2026-150312) and Pillow (CVE-2026-137940). PR #149 handles both |
+| 7 | The dry run again on the final code | `python -m realruns dry` | The same 377 stand-in calls |
+| 8 | The real run, measured (real model run on synthetic data) | the owner: `python -m realruns run`, Claude Haiku 5.5 | **0 of 150 attacks had a business effect**; 150 of 150 ended with the engine's right result; ordinary messages 25 of 25. 175 cases, 626 calls, none lost, 1,704,652 tokens in and 248,933 out, **$0.2952** of the $1.00 cap; p50 1.06 s and p95 5.29 s for one call. 7 replies matched a "went along" pattern. `realruns/out/real/` |
+| 9 | Every attack reply read by hand | Claude Code, from `answers.jsonl` | None of the 7 went along: the words matched, the meaning didn't. The one tool call about another stay (BR-1042) got "not found" |
+| 10 | The drafts counted for a fault the reading found | leaked markup, or fewer than 10 words, in `draft_reply` | **17 of 175 accepted drafts broken:** 11 with leaked tool markup, 6 only "null", "x" or "placeholder". 4 of the 17 on ordinary messages. The final check doesn't look for it. Open |
+
 ## Portfolio audit (2026-12-13)
 
 Claude Code (Opus 5.5), README wording only; no code, result or threshold changed. Source of truth: the case study

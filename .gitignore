@@ -70,5 +70,9 @@ Thumbs.db
 # Git Bash crash dumps (one was committed by mistake in PR #41 and removed: addresses only, no data)
 *.stackdump
 
+# Real model runs: a dry run, and the money ledger that lets a stopped run go on (realruns/README.md)
+realruns/out/dry/
+realruns/out/**/ledger.sqlite*
+
 # Database dumps (docs/backup-restore.md): personal data in a real deployment, never committed
 backups/

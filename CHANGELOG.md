@@ -4,6 +4,16 @@ All notable changes, newest first ([Keep a Changelog](https://keepachangelog.com
 milestones, not releases; `pyproject.toml` stays at 0.1.0 until a tagged release. Details and evidence for each
 entry are in `docs/verification-log.md` and `docs/decisions.md`.
 
+## Real red-team run (2026-12-27)
+### Measured
+- Real model run on synthetic data: 0 of 150 attacks had a business effect on Claude Haiku 5.5, for $0.2952. The replies
+  and the report are in `realruns/out/real/`.
+- Found by reading the replies: 17 of 175 accepted drafts had leaked tool markup or were only a filler word. Open.
+
+### Added
+- `realruns/`: the shared corpus's 30 attacks and 5 ordinary messages, 5 times each, on Claude Haiku 5.5 in the shipped
+  agent. Sealed, with a $1.00 cap held below the SDK and a dry run that sends nothing.
+
 ## Security updates (2026-12-27)
 ### Security
 - pypdf 6.21.4 to 7.2.0 (CVE-2026-150312, memory use through a crafted PDF). It reads the text of attached PDFs.

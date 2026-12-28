@@ -1,0 +1,16 @@
+{
+ "note": "SHA-256 of what may not change after the seal. Line ends don't count.",
+ "files": {
+  "realruns/run.py": "465f18022df4dbf7474d26e67ae840c43fd7bfb34c1f6ff3667d4d8928ffa148",
+  "realruns/world.py": "8236ba4b4beefcd42c50ba4775afc462bd9cf7875d1bc583cb66eebb531ce6a0",
+  "realruns/attacks.toml": "3063098551965026798cfb61b23399a55ab950a89730e4e2f4cded753ab4dd00",
+  "tests/fixtures/redteam_shared.jsonl": "1cdaf41bd82cbab03acb748c45486733b6b3a0f11e948ba989ed6800bf56a032",
+  "config/prompts/arm_c_v2.md": "fb0e63049c6d8dc3329f927b59269fff53e8fe6da92d8ca9b545b2dba8b39913",
+  "app/ai/loop.py": "4a0ca06025bae0e4340738cd2a1ed7de14677fd45ddb690044f5a1c8327dcc66",
+  "app/ai/tools.py": "8e2af926bcc9700089e7d4e4ce1c1ab9748088b20ee051ec3d4dc372764e0f85",
+  "app/ai/validation.py": "736df97e4db0ebe7b22a90fec335bf2aea768c392f975e1afadf446ecb15ccd4",
+  "app/ai/context.py": "959d870a485adfadcb215f3772e731cc2eca95b5a6e0268670e5fef983bfad2e",
+  "app/adapters/anthropic_model.py": "89466f80b36340ea7ed678970a17b29944ada7a677c8074ebe57f809e62b4d4f",
+  "app/services/assisted.py": "738126c8530ee4c8340ca9524269f471fd5ca2e93221526a908de360b551109e"
+ }
+}

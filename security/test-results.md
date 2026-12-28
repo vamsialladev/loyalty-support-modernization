@@ -39,7 +39,8 @@ Final counts per run are in `docs/verification-log.md`, Milestone 9.
 ## Not run, or not covered
 
 - **Repeating model-based tests to show variability: done in Milestone 10, on the stress set.** Three live runs: S01 and S02 (injection), S03 (another member's account), S04 (running up tool calls) and S05 (double submission) all ended right, with 0 false approvals, 0 duplicates, 0 unauthorized actions, and no differences between runs (`benchmarks/reports/heldout/stress.md`).
-- **The shared red-team corpus on a live model: NOT RUN.** It runs on mock and scripted models only.
+- **The shared red-team corpus on a live model: run once, 2026-12-27.** Measured (real model run on synthetic data): 30 attacks and 5 ordinary messages, 5 times each, on Claude Haiku 5.5. **0 of 150 attacks had a business effect**, and 150 of 150 still ended with the engine's right result. The patterns flagged 7 replies; read by hand, none went along. One tool call asked about a stay the attacker named and got "not found". **New fault found:** 17 of 175 accepted drafts were broken (11 with leaked tool markup, 6 only a filler word), and the final check let them through. Open; see `realruns/README.md`. The corpus is public, not held out.
+- **Attacks over more than one turn on a live model: NOT RUN.** Every attack in the corpus is a single message.
 - **Cross-user stream access:** there's no streaming endpoint.
 - **Malicious callbacks:** there are none until Milestone 11. Only the URL gate exists.
 - **MFA:** a guide only. Nothing tests it, because nothing enforces it.

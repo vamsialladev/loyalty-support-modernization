@@ -5,7 +5,7 @@
 What the controls don't cover. Each needs an accountable decision before any real use.
 
 1. **Prompt injection isn't solved.** The tests show what a model obeying an attacker can reach. A convincing wrong explanation could still sway a reviewer.
-2. **The live security evidence is thin.** The stress set ran live 3 times, with no false approval and no duplicate or unauthorized action. The red-team suite and the shared corpus still run on mock and scripted models. Nothing has tested a real person reading a convincing wrong explanation.
+2. **The live security evidence is thin.** The stress set ran live 3 times, with no false approval and no duplicate or unauthorized action. The shared corpus's 30 attacks ran live 5 times each (2026-12-27): 0 of 150 had a business effect. The rest of the red-team suite still runs on mock and scripted models. Nothing has tested a real person reading a convincing wrong explanation.
 3. **The audit log isn't tamper-proof.** The app role can't change it. A database owner can.
 4. **Redaction is pattern matching.** Names stay on purpose.
 5. **Provider data terms are unverified.** "Not used for training" wouldn't mean no retention or company approval.
